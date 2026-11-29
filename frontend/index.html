@@ -1,20 +1,41 @@
 <!doctype html>
 <html lang="en">
 <head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Pago is the homepage: the bare root opens Pago's landing, and any
      query rides along (?chainId=196 reaches Pago that way). The Paylink app
      below stays reachable at ?flat=1 (how the e2e suite loads it) — it just
-     isn't what a visitor lands on any more. -->
+     isn't what a visitor lands on any more.
+
+     The name and the description are Pago's and they sit ABOVE the redirect
+     on purpose: a crawler, a link preview or a slow first paint reads this
+     markup as it is, not the page the redirect eventually shows, so the
+     root must already read as X Layer. ?flat=1 is the single exception —
+     that URL *is* the NEAR app, so it takes the NEAR name back. -->
+<title>Pago — Send a link. Get paid on X Layer.</title>
+<meta name="description" content="Pago turns a payment request into a link, paid in stablecoins on X Layer.">
+<meta name="theme-color" content="#0A0A0A">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pago">
+<meta property="og:title" content="Pago — Send a link. Get paid on X Layer.">
+<meta property="og:description" content="Pago turns a payment request into a link, paid in stablecoins on X Layer.">
+<meta property="og:url" content="https://pago-nu.vercel.app/">
+<meta name="twitter:card" content="summary">
 <script>
-if (!new URLSearchParams(location.search).has("flat") && (location.pathname === "/" || /\/index\.html$/.test(location.pathname))) {
+if (new URLSearchParams(location.search).has("flat")) {
+  /* ?flat=1 is the legacy NEAR build, kept reachable for the e2e suite.
+     It keeps its own name — the suite asserts it, and the page really is
+     the NEAR app, so naming it Pago here would be the false claim. */
+  document.title = "Paylink — Send a link. Get paid.";
+  document.querySelector('meta[name="description"]').setAttribute(
+    "content",
+    "Paylink turns a payment request into a link. They pay with the tokens already in their wallet; you receive them on NEAR. NEAR testnet."
+  );
+} else if (location.pathname === "/" || /\/index\.html$/.test(location.pathname)) {
   location.replace("pago-onboarding.html" + location.search + location.hash);
 }
 </script>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paylink — Send a link. Get paid.</title>
-<meta name="description" content="Paylink turns a payment request into a link. They pay with the tokens already in their wallet; you receive them on NEAR. NEAR testnet.">
-<meta name="theme-color" content="#0A0A0A">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23010100'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css?v=20261121c">
 <!-- Preload the weights the first screen uses. The fonts are otherwise only

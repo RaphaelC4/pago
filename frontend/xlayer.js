@@ -51,6 +51,10 @@ import {
   authorizationTypedData,
   encodePayWithAuthorization,
 } from "./gasless.js?v=20261125a";
+/* The public prover. Its transport is injected (ethCall / rpcBatch), so the
+   page's own failover RPC carries it, and it writes nothing — see the file
+   header in prove.js for exactly what a run does and does not claim. */
+import { loadCircuit, runProof, MAX_INPUT_BITS, VECTORS_PER_ROUND } from "./prove.js?v=20261129a";
 
 /* ── configuration ──────────────────────────────────────────────────────── */
 
@@ -930,6 +934,17 @@ function route() {
     renderReady(id, id === pendingLinkId ? pendingTxHash : null);
     return;
   }
+  if (h.startsWith("prove/")) {
+    /* The public prover lives here, where the chain reads live. A share
+       link opened on the site has no prove panel, so it crosses to the
+       app the same way a pay link does. */
+    if (!hasPanel("prove")) { location.replace(proveUrlFor(h.slice(6))); return; }
+    const id = h.slice(6);
+    showPanel("prove");
+    window.scrollTo({ top: 0, behavior: "auto" });
+    renderProve(id);
+    return;
+  }
   if (TABS.includes(h)) {
     /* #create and #ledger used to be tabs here; they are pages on the site
        now, so a hash left over from the old layout follows them there. */
@@ -964,6 +979,16 @@ const payUrlFor = (id) => {
 };
 
 const txUrl = (hash) => (hash ? `${NET.explorer}/tx/${hash}` : "");
+
+/* The prover's own deep link: openable by anyone, wallet or no wallet —
+   it only ever runs unsigned reads. Carries the network query the same way
+   payUrlFor does, so a mainnet link is not proved against a testnet page. */
+const proveUrlFor = (id) => {
+  const u = new URL("xlayer.html", location.href);
+  u.search = location.search;
+  u.hash = `prove/${encodeURIComponent(id)}`;
+  return u.href;
+};
 
 function qrMarkup(text) {
   if (typeof window.qrcode !== "function") return "";
@@ -1375,7 +1400,11 @@ async function renderPay(id) {
       ${Number(link.claimedAt) > 0 ? `<div class="pi-row"><span class="pi-l">claimed</span><span class="pi-p">${esc(fmtDate(link.claimedAt))}</span></div>` : ""}
     </div>
     <p class="tiny" id="payFinality" style="margin-top:1rem">Links are final once claimed &mdash; there are no refunds.</p>
-    <div id="payPinLine" style="margin-top:.6rem">${pinLine(paymentPolicy)}</div>`;
+    <div id="payPinLine" style="margin-top:.6rem">${pinLine(paymentPolicy)}</div>
+    <div class="prove-entry">
+      <a class="btn ghost btn-sm" href="${esc(`#prove/${encodeURIComponent(id)}`)}"><span>Prove the rules</span></a>
+      <span class="tiny">Replay this link's whole circuit against the live processor — read-only, no wallet needed.</span>
+    </div>`;
 
   /* Nobody is owed anything on a settled invoice, so the line under the
      payee says what the link is now instead of repeating the open card's
@@ -1770,6 +1799,310 @@ async function runSubmitGasless(id) {
     runTxLine("err", esc(friendly(err)));
     if (btn) { btn.disabled = false; btn.querySelector("span").textContent = "Submit signed payment"; }
   }
+}
+
+/* ── prove ──────────────────────────────────────────────────────────────── */
+
+/* The public prover: #prove/<linkId>.
+
+   Anyone — no wallet, no account, nothing signed — replays every vector of
+   the link's circuit in the browser and compares each answer with what the
+   live processor returns, over unsigned eth_calls batched through
+   Multicall3 (all of that lives in prove.js). The card states three things
+   before the run, because they are what make the final number mean
+   something:
+
+     identity — the exact processor address, the circuit id and the link's
+                stored netlist hash, next to the keccak of the processor's
+                own netlist recomputed on chain by Pago.linkKeyOf and
+                compared against it (loadCircuit);
+     label    — combinational Split3 or a sequential circuit, said out
+                loud. A sequential circuit is NOT enumerated: the run
+                probes step() and then refuses with its own reason, which
+                the card prints verbatim instead of showing a partial;
+     pin      — the live evaluatorPinned() verdict. A failed pin never
+                blocks the run; it only has to be said, in the contract's
+                own words.
+
+   The verdict states exactly as far as the evidence goes: a completed run
+   says "X of X transitions match", a partial one says it stopped and
+   claims nothing about the rest, and a refusal prints its reason. No run
+   rounds a mismatch away, and a superseded render never repaints a card
+   that a newer one owns (proveRunSeq). */
+
+let proveRunSeq = 0; // retires a stale render/run when a newer one starts
+
+/* Digits with thousands separators: vectors, gates, seconds. */
+const groupInt = (n) => Number(n).toLocaleString("en-US");
+
+async function renderProve(id) {
+  const card = $("#proveCard");
+  const runToken = ++proveRunSeq;
+  const invoiceUrl = esc(`#pay/${encodeURIComponent(id)}`);
+  const backRow = (extra = "") =>
+    `<div class="cancel-row">${extra}<a class="btn ghost" href="${invoiceUrl}"><span>Back to the invoice</span></a></div>`;
+
+  card.innerHTML = `<span class="eyebrow">public proof</span>
+    <div class="skeleton-block" aria-hidden="true"></div>
+    <div class="skeleton-block sk-lg" aria-hidden="true"></div>
+    <p class="sr-status" role="status">Reading the chain…</p>`;
+
+  let res;
+  try {
+    res = await readLink(id);
+  } catch (err) {
+    if (runToken !== proveRunSeq) return;
+    card.innerHTML = `<span class="eyebrow">public proof</span>
+      <div class="empty-line">The chain did not answer: ${esc(friendly(err))}</div>
+      ${backRow(`<button class="btn ghost" type="button" id="proveRetry"><span>Try again</span></button>`)}`;
+    $("#proveRetry")?.addEventListener("click", () => renderProve(id));
+    return;
+  }
+  if (runToken !== proveRunSeq) return;
+
+  if (!res.found) {
+    card.innerHTML = `<span class="eyebrow">public proof</span>
+      <div class="empty-line">No link with the id <code>${esc(id)}</code> on ${esc(NETWORK_LABEL)}.</div>
+      ${backRow()}`;
+    return;
+  }
+
+  const link = res.link;
+  /* Which processor and which circuit: mainnet's recorded TapeOut shell and
+     its Split3 #1; testnet's labelled EVM stand-in, whose Split3 is also
+     circuit 1. Never the stale split3 block in config. */
+  const processor = CHAIN_ID === 196 ? NET.processor : NET.processorStandIn;
+  const circuitId = CHAIN_ID === 196 ? NET.circuitId : 1;
+
+  /* The amount line is printed in the link's own token — same dance
+     renderPay does — so decimals are never borrowed from another asset. */
+  const linkToken = TOKEN_OPTIONS.find((entry) => entry.address.toLowerCase() === link.token.toLowerCase());
+  if (linkToken) { selectToken(linkToken.address); paintStatic(); }
+
+  /* Identity before ambition: the circuit's shape (how many vectors exist,
+     and whether this is a state machine at all), the pin verdict, and the
+     keccak comparison of the processor's netlist against the link's stored
+     hash. Four unsigned reads; the run re-reads them itself, because a run
+     must report what IT saw, not what an earlier call saw. */
+  let pre = null;
+  try {
+    pre = await loadCircuit({ ethCall, processor, circuitId, pago: PAGO, linkNetlistHash: link.netlistHash });
+  } catch { /* the run reports the same failure with its own reason */ }
+  if (runToken !== proveRunSeq) return;
+
+  const sequential = pre ? pre.nState > 0 : null;
+  const split3 = pre && pre.nIn === 15 && pre.nOut === 1 && pre.nState === 0;
+  const tag = !pre
+    ? ""
+    : sequential
+      ? `<span class="prove-tag warn">sequential circuit</span>`
+      : `<span class="prove-tag ok">${split3 ? "Split3 · " : ""}combinational</span>`;
+
+  /* Vectors that would be enumerated — only when the page would actually
+     enumerate them: a sequential circuit has no input-vector count to give
+     (its transitions are 2^(state+inputs)), and a circuit above the cap
+     refuses rather than promises. */
+  const vectorCount = pre && !sequential && pre.nIn <= MAX_INPUT_BITS ? 2 ** pre.nIn : null;
+  const startLabel = vectorCount
+    ? `Prove all ${groupInt(vectorCount)} vectors`
+    : sequential
+      ? "Probe this sequential circuit"
+      : pre
+        ? `This circuit has ${pre.nIn} inputs — over the ${MAX_INPUT_BITS}-input cap`
+        : "Start the proof";
+
+  /* The pin banner, in the contract's own consequence sentence when the
+     check fails. It informs; it never gates the run below. */
+  const pinBanner = !pre || pre.pinned === null
+    ? ""
+    : pre.pinned === false
+      ? `<p class="prove-pin warn">processor pin currently failed – default split would be used</p>`
+      : `<p class="prove-pin ok">evaluatorPinned() reads true — the contract's own code-hash check on this processor passes right now.</p>`;
+
+  const identity = `
+    <div class="pay-items">
+      <span class="pi-h">circuit under test</span>
+      <div class="pi-row"><span class="pi-l">link</span><span class="pi-p mono">${esc(link.linkId)}</span></div>
+      <div class="pi-row"><span class="pi-l">processor</span><span class="pi-p mono">${esc(processor)}</span></div>
+      <div class="pi-row"><span class="pi-l">circuit</span><span class="pi-p">#${esc(String(circuitId))}${pre ? ` · ${pre.nIn} in · ${pre.nOut} out · ${pre.nState} state · ${pre.gateCount} gates` : " · shape not read"}</span></div>
+      <div class="pi-row"><span class="pi-l">netlist hash</span><span class="pi-p mono">${esc(link.netlistHash)}</span></div>
+      ${pre && pre.hashMatches === true
+        ? `<div class="pi-row"><span class="pi-l">keccak check</span><span class="pi-p">the processor's netlist hashes to this exact value</span></div>`
+        : pre && pre.hashMatches === false
+          ? `<div class="pi-row"><span class="pi-l">keccak check</span><span class="pi-p">⚠ differs from the processor's current netlist</span></div>`
+          : ""}
+      <div class="pi-row"><span class="pi-l">on the explorer</span><span class="pi-p"><a href="${esc(`${NET.explorer}/address/${processor}`)}" target="_blank" rel="noopener">processor on OKLink</a></span></div>
+    </div>`;
+
+  card.innerHTML = `
+    <div class="pay-card-bar">
+      <a class="pay-iconbtn" href="${invoiceUrl}" aria-label="Back to the invoice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></a>
+      <strong>Prove the rules</strong>
+      <span aria-hidden="true"></span>
+    </div>
+    <p class="prove-sub">${tag} Every vector of this link's circuit, replayed in your browser and compared with the live processor — one unsigned read at a time.</p>
+    <p class="tiny" style="margin-top:.5rem">${fmt(link.amount)} ${esc(TOKEN_LABEL)} · ${esc(link.description)}</p>
+    ${identity}
+    ${pinBanner}
+    <div id="proveRun"></div>
+    <p class="tiny prove-foot">Read-only: unsigned <code>eth_call</code>s only — nothing is signed, nothing is written, no wallet needed.${vectorCount ? ` About ${Math.ceil(vectorCount / VECTORS_PER_ROUND)} round trips of ${groupInt(VECTORS_PER_ROUND)} vectors each: roughly two minutes on ${esc(NETWORK_LABEL)}'s public endpoint.` : ""}</p>`;
+
+  const run = $("#proveRun");
+  run.innerHTML = `<div class="pay-actions">
+      <button class="btn btn-lg" type="button" id="proveStart"><span>${startLabel}</span></button>
+    </div>`;
+
+  $("#proveStart")?.addEventListener("click", async () => {
+    const startBtn = $("#proveStart");
+    if (startBtn) startBtn.disabled = true;
+    run.innerHTML = `
+      <div class="prove-progress">
+        <div class="prove-bar"><div class="prove-bar-fill indeterminate" id="proveBarFill"></div></div>
+        <p class="prove-progress-line" id="proveProgressLine" role="status">Reading the circuit from the processor…</p>
+        <div class="cancel-row"><button class="btn ghost" type="button" id="proveStop"><span>Stop</span></button></div>
+      </div>`;
+    /* Captured once: a later render replaces the whole card, and a stale
+       run must only ever write into the nodes it started with. */
+    const fill = $("#proveBarFill");
+    const line = $("#proveProgressLine");
+    const stopBtn = $("#proveStop");
+    let stopRequested = false;
+    stopBtn?.addEventListener("click", () => {
+      stopRequested = true;
+      stopBtn.disabled = true;
+      if (line) line.textContent = "Stopping after the round in flight…";
+    });
+
+    const result = await runProof({
+      ethCall,
+      ethBatch: rpcBatch,
+      processor,
+      circuitId,
+      pago: PAGO,
+      linkId: id,
+      linkNetlistHash: link.netlistHash,
+      onProgress: (p) => {
+        if (runToken !== proveRunSeq) return;
+        if (p.phase !== "proving" || !p.total) {
+          fill?.classList.add("indeterminate");
+          if (line) {
+            line.textContent = p.phase === "probing step"
+              ? "Probing step() on the processor…"
+              : "Reading the circuit from the processor…";
+          }
+          return;
+        }
+        fill?.classList.remove("indeterminate");
+        if (fill) fill.style.width = `${Math.round((p.done / p.total) * 100)}%`;
+        if (line) {
+          line.textContent = `${groupInt(p.done)} of ${groupInt(p.total)} checked · ${groupInt(p.matched)} match · ${groupInt(p.mismatches)} disagree · ${Math.round(p.elapsedMs / 1000)}s`;
+        }
+      },
+      /* Stop for any of three reasons: the button, a newer render, or the
+         visitor simply navigating away mid-run. The proof never keeps
+         hammering a public endpoint in a panel nobody is looking at. */
+      shouldStop: () => stopRequested || runToken !== proveRunSeq || currentPanel !== "prove",
+    });
+
+    if (runToken !== proveRunSeq) return;
+    run.innerHTML = proveResultMarkup(result, invoiceUrl);
+    $("#proveAgain")?.addEventListener("click", () => renderProve(id));
+  });
+}
+
+/* The verdict, stated only as far as the evidence goes. `ok` is the only
+   branch allowed to say "match" across a whole vector space — and only when
+   the count is complete and zero disagreed. Everything else names what
+   happened: disagreement, refusal, stop, or failure. */
+function proveResultMarkup(res, invoiceUrl) {
+  const back = `<a class="btn ghost" href="${invoiceUrl}"><span>Back to the invoice</span></a>`;
+  const again = res.status === "cancelled" || res.status === "ok"
+    ? `<button class="btn ghost" type="button" id="proveAgain"><span>Run it again</span></button>`
+    : "";
+  const foot = `<div class="cancel-row">${again}${back}</div>`;
+  const detail = proveDetailRows(res);
+  const detailBlock = detail
+    ? `<div class="pay-items prove-detail"><span class="pi-h">what was checked</span>${detail}</div>`
+    : "";
+
+  if (res.status === "ok" && res.mismatchCount === 0) {
+    /* A completed, clean run. The caveats, when they apply, sit directly
+       under the claim so the number is never read wider than it was. */
+    const caveats = [
+      res.hashMatches === false
+        ? `<p class="prove-why">⚠ the processor's current netlist does not hash to the link's stored netlist hash — what matched is the processor's circuit as it answers now, not the bytes this link recorded at creation.</p>`
+        : "",
+      res.crossChecked === false
+        ? `<p class="prove-why">⚠ the browser's own decode disagrees with the chain's reported shape; treat the counts above as unverified.</p>`
+        : "",
+      res.pinned === false
+        ? `<p class="prove-why">processor pin currently failed – default split would be used</p>`
+        : "",
+    ].join("");
+    return `<p class="prove-verdict ok" role="status">${groupInt(res.matched)} of ${groupInt(res.total)} transitions match on ${esc(NETWORK_LABEL)}.</p>
+      ${caveats}${detailBlock}${foot}`;
+  }
+
+  if (res.status === "ok") {
+    const rows = res.mismatches.map((m) =>
+      `<div class="pi-row"><span class="pi-l mono">${esc(m.inputs)}</span><span class="pi-p">browser ${esc(m.local ?? "—")} · chain ${m.chain ? esc(m.chain) : "reverted"} — ${esc(m.why)}</span></div>`
+    ).join("");
+    return `<p class="prove-verdict bad" role="status">${groupInt(res.matched)} of ${groupInt(res.total)} transitions match — ${groupInt(res.mismatchCount)} disagree.</p>
+      <p class="prove-why">The count above includes every vector; the first ${res.mismatches.length} disagreements are listed so they can be replayed by hand.</p>
+      <div class="prove-mismatch"><span class="pi-h">disagreements</span>${rows}</div>
+      ${detailBlock}${foot}`;
+  }
+
+  if (res.status === "refused") {
+    const kindLine = res.kind === "sequential"
+      ? `This is a sequential circuit: its transitions are (state, input) pairs, and only step() can evaluate them — enumerating them here would either be dishonest or take longer than anyone would watch.`
+      : `Nothing was enumerated.`;
+    return `<p class="prove-verdict warn" role="status">Refused — no proof is claimed.</p>
+      <p class="prove-why">${esc(res.reason || "")}</p>
+      <p class="prove-why">${kindLine}</p>
+      ${detailBlock}${foot}`;
+  }
+
+  if (res.status === "cancelled") {
+    const checked = (res.matched ?? 0) + (res.mismatchCount ?? 0);
+    return `<p class="prove-verdict warn" role="status">Stopped after ${groupInt(checked)} of ${groupInt(res.total ?? 0)} transitions.</p>
+      <p class="prove-why">Nothing is claimed about the vectors that were not checked — a stopped run is not a proof. Run it again to completion.</p>
+      ${detailBlock}${foot}`;
+  }
+
+  return `<p class="prove-verdict bad" role="status">The proof did not run.</p>
+    <p class="prove-why">${esc(res.reason || "unknown error")}</p>
+    ${detailBlock}${foot}`;
+}
+
+/* The evidence rows under any verdict — shape, the two integrity checks
+   (keccak against the link, the browser's own decode against the chain's
+   reported shape), the pin verdict, and what the run actually cost in
+   round trips. Missing fields are left out rather than guessed. */
+function proveDetailRows(res) {
+  const rows = [];
+  if (res.nIn != null) {
+    rows.push(`<div class="pi-row"><span class="pi-l">shape</span><span class="pi-p">${res.nIn} in · ${res.nOut} out · ${res.nState} state · ${res.gateCount} gates${res.netlistBytes ? ` · ${groupInt(res.netlistBytes)}-byte netlist` : ""}</span></div>`);
+  }
+  if (res.hashMatches === true) {
+    rows.push(`<div class="pi-row"><span class="pi-l">keccak check</span><span class="pi-p">processor netlist = link's stored hash</span></div>`);
+  } else if (res.hashMatches === false) {
+    rows.push(`<div class="pi-row"><span class="pi-l">keccak check</span><span class="pi-p">⚠ does not match the link's stored hash</span></div>`);
+  }
+  if (res.crossChecked === true) {
+    rows.push(`<div class="pi-row"><span class="pi-l">decoder</span><span class="pi-p">browser and chain report the same shape</span></div>`);
+  } else if (res.crossChecked === false) {
+    rows.push(`<div class="pi-row"><span class="pi-l">decoder</span><span class="pi-p">⚠ browser and chain report different shapes</span></div>`);
+  }
+  if (res.pinned === false) {
+    rows.push(`<div class="pi-row"><span class="pi-l">pin</span><span class="pi-p">processor pin currently failed – default split would be used</span></div>`);
+  } else if (res.pinned === true) {
+    rows.push(`<div class="pi-row"><span class="pi-l">pin</span><span class="pi-p">evaluatorPinned() reads true</span></div>`);
+  }
+  if (res.elapsedMs != null) {
+    rows.push(`<div class="pi-row"><span class="pi-l">run</span><span class="pi-p">${Math.round(res.elapsedMs / 1000)}s · ${res.batches} round trips${res.perAggUsed ? ` · ${groupInt(res.perAggUsed)} vectors per call` : ""}</span></div>`);
+  }
+  return rows.join("");
 }
 
 /* ── ledger ─────────────────────────────────────────────────────────────── */

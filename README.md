@@ -90,6 +90,7 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 - **Nobody can route the money.** `claim(linkId)` takes no result arguments, is callable by anyone, and pays only the selected table's recipients and the fee account, never the caller.
 - **Receipts, CSV and PDF** rendered from real on-chain payout events, not UI state.
 - **Testnet mirror** (chain 1952) with a labelled MOCK token and faucet. The mainnet page shows USD₮0 and USDG only.
+- **Anyone can re-run the circuit, from the browser, with no wallet.** Every pay card carries *Prove the rules*, and `#prove/<linkId>` opens the same view directly: the page replays **every vector** of the link's circuit in its own TAP-02 simulator and compares each answer with the live processor over unsigned `eth_call`s, ending at *"32,768 of 32,768 transitions match on X Layer mainnet."* — run live on 2026-11-29 against the demo link (0 disagreements, 284s; see [Prove it yourself](#prove-it-yourself)).
 
 ## For judges: criteria map
 
@@ -288,6 +289,22 @@ A three-way split is a rule: *the three shares must add up to 100%*. Normally th
 
 **The processor is our own, on purpose.** Tapeing out onto a third-party processor is cheaper, but the processor owner controls minting, transistor cost and its rules. Our own processor keeps that control with the deployer; its shell differs from official CPU #340 only in the 32-byte IPFS metadata, so the recorded beacon and implementation references carry over and only the shell hash is per-deploy.
 
+## Prove it yourself
+
+Split3's exhaustive verification is not locked inside the test suite: the page re-runs it, in front of you, against the live processor.
+
+Open `xlayer.html#prove/<linkId>` — or press **Prove the rules** on any pay card — and the card first states exactly what is about to be tested: the link id, the full processor address, the circuit id and its shape, the link's stored netlist hash, and the keccak of the processor's own netlist recomputed **on chain** by `Pago.linkKeyOf` and compared against it. The processor's address is a link to its **OKX/OKLink** page, so anyone can read the same address in the explorer; the live `evaluatorPinned()` verdict is shown in the contract's own words; and the circuit is labelled honestly — `Split3 · combinational`, or `sequential circuit`, which is refused rather than enumerated.
+
+Then, on one button press, it replays every vector:
+
+1. the browser decodes and simulates the netlist with `frontend/tap02.js` — a TAP-02 implementation validated against the protocol's published test vectors — while the chain answers the same inputs through `eval()` on the processor;
+2. the vectors are batched through Multicall3: 100 evaluations per `eth_call`, 10 calls per JSON-RPC round trip, 1,000 vectors per round trip — about 33 round trips for a full 32,768-vector run;
+3. every answer is compared with the processor's, and the card states the result exactly as far as the evidence went.
+
+**The verdict, verbatim.** A completed run says *"32,768 of 32,768 transitions match on X Layer mainnet."* A stopped run says *"Stopped after X of Y"* and claims nothing about the vectors it never reached. A sequential circuit is refused with its own reason instead of a partial answer (and a `step()` ABI that will not answer is refused by name: *sequential circuit — step() ABI not confirmed; refusing to guess*); more than 20 input bits is refused with the size named, because enumerating 2^20 vectors against a public endpoint is a denial of service, not a proof; a pin check that fails is printed as *"processor pin currently failed – default split would be used"* without blocking the run; a netlist whose keccak differs from the link's is flagged as a finding.
+
+**It ran, live, on 2026-11-29** against the demo link `pago-261129-demo01`: **32,768 of 32,768 transitions match, 0 disagreements**, 33 round trips in 284s, with the keccak check, the browser/chain shape cross-check and `evaluatorPinned()` all true. Nothing is signed and nothing is written at any point — unsigned `eth_call`s only, so it works with no wallet at all. The simulator is tested against the official TAP-02 vectors plus Split3's own 32,768-vector sweep (`frontend/test/tap02.test.mjs`, 342 assertions), and the transport and every refusal path are covered by `frontend/test/prove.test.mjs` (58).
+
 ## Security
 
 The tests assert each property below.
@@ -338,6 +355,7 @@ npx playwright test --project=testnet # read-only live checks, dispatched manual
 
 - **Buildless on purpose:** no bundler, no npm dependency, no vendored ethers. Calldata is encoded by `frontend/abi.js`, a hand-rolled ABI codec whose selectors came from `cast sig` and were cross-checked against deployed bytecode.
 - **Reads need no wallet:** fee, allowlist, ledger, invoice state, balance, allowance and chain clock are unsigned `eth_call`s with endpoint failover.
+- **The circuit can be re-proved from the page, by anyone:** `#prove/<linkId>` — also reached by the pay card's *Prove the rules* — replays every vector of the link's circuit in a TAP-02 simulator in the browser and compares each answer with the live processor, over unsigned `eth_call`s batched through Multicall3. Read-only end to end, no wallet, started only by its own button (opening the URL does the pre-read, not the run), and the verdict says only what that run saw — [Prove it yourself](#prove-it-yourself).
 - **Writes go through an injected wallet** (MetaMask, OKX Wallet…): create → share card with QR → approve → pay → claim → cancel, plus a ledger with stats and filters. Contract rules are mirrored: 1–280-byte note, expiry in *chain* time, a `linkExists` check before anything is signed, the payee refused their own link with an explanation, and no approve/pay button while the balance is short.
 - **MOCK tokens are labelled `MOCK` everywhere;** the mainnet build shows USD₮0 and USDG only.
 - **The pay card reads like an invoice** in the same order in every state: payee and status, amount, note, then the invoice table (amount, 0.5% fee, link id, created, expires), then actions (*Sign payment authorization*, *Submit signed payment*, *Claim*). One-recipient links show a plain destination sentence and tuck the rule card into a collapsed **Payment details** disclosure; split links keep it open. Claimed links show the payout from the claim's own events.
@@ -359,6 +377,7 @@ npx playwright test --project=testnet # read-only live checks, dispatched manual
 8. **Check the pin yourself.**
    - Mainnet: `cast call 0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0 "evaluatorPinned()(bool)" --rpc-url https://rpc.xlayer.tech` → `true`
    - Testnet: `cast call 0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c "evaluatorPinned()(bool)" --rpc-url https://testrpc.xlayer.tech` → `true` (against the MOCK stand-ins, which is why the page says "testnet pin reference is the MOCK stand-in; mainnet uses the recorded TapeOut references")
+9. **Prove the rules yourself — no wallet needed.** On any pay card press *Prove the rules*, or open `xlayer.html#prove/<linkId>` directly. The card shows the processor address (linked to its OKX/OKLink page), the circuit id and shape, the netlist hash and the live pin verdict, then **Prove all 32,768 vectors** replays the whole circuit in the browser against the live processor: *"32,768 of 32,768 transitions match on X Layer mainnet."* about five minutes later (284s measured on 2026-11-29). A run you stop says only how far it got and claims nothing else.
 
 ## Limits
 

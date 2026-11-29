@@ -247,3 +247,76 @@ npx playwright test --project=testnet
 
 Journey D must pass before the demo video. Testnet and mainnet caps are
 separate config values — never share one between the blocks.
+
+## 11. The public prover (`#prove/<linkId>`)
+
+Anyone — no wallet, no account, nothing signed — can replay every vector of
+a link's circuit in the browser and compare each answer with the live
+processor. Read-only end to end: unsigned `eth_call`s only, nothing written.
+
+**Where it lives**
+
+| Piece | File |
+|---|---|
+| TAP-02 decoder / validator / simulator | `frontend/tap02.js` |
+| orchestration, encoders, batching, gates | `frontend/prove.js` |
+| route, card, verdict markup | `frontend/xlayer.js` (`route()` `prove/` branch, `proveUrlFor`, `renderProve`) |
+| panel + styles (`#panel-prove`, `.prove-*`) | `frontend/xlayer.html` |
+| entry row on the pay card | `.prove-entry` in `renderPay` — "Prove the rules" |
+| tests | `frontend/test/tap02.test.mjs` (342), `frontend/test/prove.test.mjs` (58) |
+| fixtures | `frontend/test/fixtures/tap02-vectors.json`, `split3-netlist.hex` |
+
+**Two entry points, both wallet-free:** the pay card's *Prove the rules*
+row (a `#prove/<id>` link, present in every link state), and the hash route
+itself — which shows identity plus a **start button**; the ~1,600 unsigned
+reads of a full run only fire on click, never on page load.
+
+**What the card states before the run** (all of it is what makes the final
+number mean something):
+
+- link id, **full processor address**, `#circuitId · shape`, **full
+  netlist hash**, and the keccak check — `Pago.linkKeyOf` rehashes the
+  processor's own netlist *on chain* and compares it to the link's stored
+  hash;
+- **"processor on OKLink"** row — `${NET.explorer}/address/<processor>`
+  (`https://www.oklink.com/xlayer`), the OKX/OKLink reference for the exact
+  processor under test;
+- the live `evaluatorPinned()` verdict; a failed pin never blocks the run,
+  it is printed in the contract's own words: **"processor pin currently
+  failed – default split would be used"**;
+- the honest label: `Split3 · combinational`, or `sequential circuit`.
+
+**Verdict semantics — claim exactly as far as the evidence goes:**
+
+| Status | Shown |
+|---|---|
+| `ok`, 0 mismatches | `X of X transitions match on <network>.` + caveats (keccak / cross-check / pin, when false) |
+| `ok`, disagreements | count + first 25 mismatch rows (input bits, browser vs chain, why) |
+| `refused` | verbatim `res.reason` + the kind line — e.g. a sequential circuit is refused with `sequential circuit — step() ABI not confirmed; refusing to guess`, or, once `step()` answers, with `step() answered: newState …, outputs …` and the transition count `2^(nState+nIn)` |
+| `cancelled` | `Stopped after X of Y` — claims nothing about unchecked vectors |
+| `error` | the reason, no verdict |
+
+Caps: `MAX_INPUT_BITS = 20` (>20 refused with the size named),
+`MAX_REPORTED_MISMATCHES = 25` (count stays exact, only these are stored).
+
+**Batch geometry (measured live):** `EVALS_PER_AGG = 100` (one `eth_call`
+caps at 50,000,000 gas; 200 → `-32003 out of gas`), `AGGS_PER_BATCH = 10`
+(JSON-RPC batch cap → `-32014`), so `VECTORS_PER_ROUND = 1,000` ≈ 4.7s.
+The prover auto-halves `perAgg` if the endpoint disagrees. Multicall3
+`0xcA11bde05977b3631167028862bE2a173976CA11` is the batch transport.
+
+**Live evidence (2026-11-29, mainnet):** `#prove/pago-261129-demo01`
+— **32,768 of 32,768 transitions match on X Layer mainnet**, 0
+disagreements, 33 round trips, 284s, 100 vectors per call;
+`hashMatches` / `crossChecked` / `pinned` all true. The same run also
+passed from the CLI (138,382 ms) before the UI existed.
+
+**Honesty rules:** never show "match" for a partial or refused run; never
+round a mismatch away; label combinational vs sequential explicitly; show
+the exact processor address, circuit id and netlist hash; if the pin check
+fails, the prover still runs but must say the sentence above. The simulator
+is validated against the official TAP-02 vector set (SHA-256
+`1a02f5cf991c130a22dc6cc6ee93d0f8fe0720afed081665fa8b8018aefd203b`) —
+it is the browser's independent implementation, never a copy of the
+chain's answers (the prove tests assert that: the fake chain answers from
+a plain Solidity rule, never from `tap02.js`).

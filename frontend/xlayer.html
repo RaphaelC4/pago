@@ -195,6 +195,72 @@
     .pay-gasless .pay-items{margin-top:0;padding-top:0;border-top:0}
     .pay-gasless .pay-fee{margin:0}
     .pay-gasless .cancel-row{margin-top:0}
+
+    /* ── public prover: #prove/<linkId> ──────────────────────────────────
+       The pay card's frame restated (styles.css scopes that frame to
+       #payCard, so #proveCard needs its own copy), then the prover's own
+       pieces: identity rows for processor / circuit / netlist hash, the
+       pin banner, a progress bar, and the three verdict shapes — match,
+       disagree, refused — none of which may overstate the evidence. */
+    #proveCard.pay-card{
+      max-width:480px;margin-inline:auto;
+      padding:clamp(1.05rem,4.5vw,1.5rem);
+      border:1px solid rgba(255,255,255,.075);border-radius:26px;
+      background:linear-gradient(155deg,#1b1d1f 0%,#151718 48%,#111314 100%);
+      box-shadow:0 26px 80px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.035);
+      backdrop-filter:blur(18px) saturate(120%);-webkit-backdrop-filter:blur(18px) saturate(120%);
+    }
+    .prove-head{display:grid;gap:.45rem;margin-bottom:1.05rem}
+    .prove-head strong{font-size:17px;font-weight:650;letter-spacing:-.01em}
+    .prove-head .tiny{line-height:1.55}
+    .prove-sub{margin:.95rem 0 0;font-size:12.5px;line-height:1.5;color:var(--body);overflow-wrap:anywhere}
+    /* The honesty label: combinational Split3 or a sequential circuit, said
+       on the face of the card rather than inferred from the rows below. */
+    .prove-tag{
+      display:inline-block;font-size:10.5px;font-weight:600;
+      border:1px solid rgba(255,255,255,.14);color:var(--muted);
+      border-radius:999px;padding:.15rem .55rem;
+      text-transform:uppercase;letter-spacing:.08em;
+    }
+    .prove-tag.ok{color:#bcff2f;border-color:rgba(188,255,47,.35);background:rgba(188,255,47,.06)}
+    .prove-tag.warn{color:#ffc46b;border-color:rgba(255,196,107,.4);background:rgba(255,196,107,.07)}
+    /* The pin banner. `warn` carries the contract's own consequence word
+       for word — the run proceeds either way, so this informs, never
+       blocks. */
+    .prove-pin{
+      margin:.95rem 0 0;font-size:12.5px;line-height:1.5;
+      border:1px solid var(--line);border-radius:11px;
+      padding:.6rem .7rem;color:var(--body);
+    }
+    .prove-pin.ok{border-color:rgba(188,255,47,.35);background:rgba(188,255,47,.06);color:#e8eae6}
+    .prove-pin.warn{border-color:rgba(255,196,107,.4);background:rgba(255,196,107,.07);color:#ffd9a3}
+    .prove-progress{display:grid;gap:.7rem;margin-top:1.15rem}
+    .prove-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+    .prove-bar-fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#8fe01f,#bcff2f);transition:width .3s ease}
+    /* Loading and step-probing have no count to fill against. */
+    .prove-bar-fill.indeterminate{width:32%;transition:none;animation:prove-slide 1.1s ease-in-out infinite alternate}
+    @keyframes prove-slide{from{margin-left:0}to{margin-left:68%}}
+    .prove-progress-line{margin:0;font-size:12.5px;color:var(--body);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .prove-verdict{
+      margin:1.15rem 0 0;font-size:15px;font-weight:650;line-height:1.45;
+      letter-spacing:-.01em;border:1px solid var(--line);border-radius:12px;
+      padding:.75rem .85rem;
+    }
+    .prove-verdict.ok{border-color:rgba(188,255,47,.4);background:rgba(188,255,47,.07);color:#eaffe0}
+    .prove-verdict.bad{border-color:rgba(255,116,116,.42);background:rgba(255,116,116,.08);color:#ffdede}
+    .prove-verdict.warn{border-color:rgba(255,196,107,.4);background:rgba(255,196,107,.07);color:#ffe9cb}
+    .prove-why{margin:.6rem 0 0;font-size:12.5px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+    .prove-detail{margin-top:1.05rem}
+    .prove-mismatch{margin-top:.85rem;display:grid}
+    .prove-mismatch .pi-h{display:block;font-size:10px;font-weight:650;color:#777f7a;letter-spacing:.12em;text-transform:uppercase;margin-bottom:.3rem}
+    .prove-mismatch .pi-row{min-height:0;padding:.32rem 0;font-size:11.5px;align-items:start}
+    .prove-foot{margin:.95rem 0 0;line-height:1.55}
+    /* The pay card's entry point: a small ghost button and one line saying
+       the proof is read-only, under the pin line in every link state. */
+    .prove-entry{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;margin-top:.95rem}
+    .prove-entry .btn{flex:none}
+    .prove-entry .tiny{flex:1 1 12rem;line-height:1.5}
+    @media (max-width:560px){ #proveCard.pay-card{border-radius:23px;padding:1rem .9rem} }
   </style>
 <!-- Same three weights the first screen uses, preloaded for the same reason. -->
 <link rel="preload" href="fonts/satoshi-400.woff2" as="font" type="font/woff2" crossorigin>
@@ -264,9 +330,9 @@
 <main id="top">
 
   <!-- ============================== PAY ==============================
-       The only panel this document owns: route() sends every other hash
-       (bare, #home, #create, #ledger, #ready/…) to the site. The skeleton
-       is the loading state, so it paints before the script runs. -->
+       One of two panels this document owns: route() sends every other
+       hash (bare, #home, #create, #ledger, #ready/…) to the site. The
+       skeleton is the loading state, so it paints before the script runs. -->
   <section class="panel" id="panel-pay" data-panel="pay">
     <div class="wrap wrap-pay">
       <div class="pay-card" id="payCard">
@@ -277,6 +343,24 @@
         <p class="sr-status" role="status">Reading the chain&hellip;</p>
       </div>
       <div class="tx-line" id="payStatus" hidden></div>
+    </div>
+  </section>
+
+  <!-- ============================== PROVE ==============================
+       #prove/<linkId> — the public prover. Read-only end to end: the link
+       is read with one unsigned eth_call, then every vector of its circuit
+       is replayed against the live processor in batches of unsigned
+       eth_calls. No wallet, no signature, nothing written. The skeleton is
+       the loading state; renderProve() replaces it with the identity
+       block, the start button, the progress bar and the verdict. -->
+  <section class="panel" id="panel-prove" data-panel="prove" hidden>
+    <div class="wrap wrap-pay">
+      <div class="pay-card" id="proveCard">
+        <span class="eyebrow">public proof</span>
+        <div class="skeleton-block" aria-hidden="true"></div>
+        <div class="skeleton-block sk-lg" aria-hidden="true"></div>
+        <p class="sr-status" role="status">Reading the chain…</p>
+      </div>
     </div>
   </section>
 
@@ -295,6 +379,6 @@
 
 <!-- One module runs both documents; here it boots the payment card alone.
      The share card's QR helper lives with the site, which owns sharing now. -->
-<script type="module" src="xlayer.js?v=20261126a"></script>
+<script type="module" src="xlayer.js?v=20261129a"></script>
 </body>
 </html>

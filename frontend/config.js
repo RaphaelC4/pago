@@ -158,11 +158,14 @@ export const XLAYER = {
     nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 },
   },
 
-  /* Stablecoins Pago accepts. Both proven in Phase 0 to implement EIP-3009
-     `transferWithAuthorization` on mainnet (RESEARCH.md §8): a third party may
-     submit the signed authorization — which is what makes Pago's gasless payer
-     path possible — and a signature naming any other recipient fails to
-     recover `from`. Decimals and symbols read from each contract. */
+  /* Stablecoins Pago accepts. Both proven on mainnet to implement EIP-3009
+     `receiveWithAuthorization` (RESEARCH.md §8 for USD₮0's recipient-only
+     behaviour; selector 0x88b7ab63 probed live on both and settled end to
+     end on a mainnet fork in PagoGaslessFork.t.sol): the token accepts it
+     only from the recipient, so Pago is the one account that can spend the
+     payer's signature — what makes the gasless payer path possible without
+     letting an observer front-run that signature into the contract.
+     Decimals and symbols read from each contract. */
   tokens: [
     {
       address: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
@@ -215,48 +218,53 @@ export const XLAYER = {
   },
 
   /* Pago's own contracts. `null` = not deployed yet.
-     testnet below was written from a completed end-to-end run of
-     contracts-evm/script/testnet-exercise.ps1 on chain 1952: create -> pay ->
-     gasless pay -> claim, both legs, with the split verified to the unit
-     (RESEARCH.md §15). Mainnet stays null until a mainnet deploy is approved. */
+     The testnet block below was written from a completed end-to-end run of
+     contracts-evm/script/testnet-exercise.ps1 on chain 1952 (2026-11-28,
+     receive-fix source): create -> pay -> gasless pay -> claim, both legs,
+     with the split verified to the unit (RESEARCH.md §26). Mainnet values
+     are in the block below, read back after the 2026-11-28 deploy. */
   pago: {
     testnet: {
       chainId: 1952,
       rpc: "https://testrpc.xlayer.tech",
       explorer: "https://www.oklink.com/xlayer-test",
 
-      /* Deployed by `forge script script/Deploy.s.sol:Deploy`, recorded in
+      /* Deployed by `forge script script/Deploy.s.sol:Deploy` on 2026-11-28
+         from the receive-fix source, recorded in
          contracts-evm/.testnet-deploy.json and read back from chain with
          `cast code` (oklink is unreachable from this machine, so the explorer
          check falls back to direct reads - disclosed in RESEARCH.md §17):
-         Pago has 15,327 bytes of code, the token 4,031, the stand-in 2,779,
+         Pago has 15,327 bytes of code (0x88b7ab63 receive present,
+         0xcf092995 transfer absent), the token 4,689, the stand-in 2,779,
          the mock beacon 240.
-         THIS IS THE FROZEN BUILD (contract source frozen after the
-         EIP-3009 selector fix; only bug fixes follow - mainnet tier 1
-         deploys this same source). Rule 6 state, read live: evaluatorPinned TRUE -
-         **MOCK-pinned**. The check itself is the real one and re-runs both
-         legs on every call (a view, never a stored bool), but its leg-1
-         reference is the MOCK stand-in's own codehash (0x250c2eab...8108b),
-         not the recorded TapeOut shell. Required label everywhere:
-         "testnet pin reference is the MOCK stand-in; mainnet uses the
-         recorded TapeOut references." NEVER render a bare "pinned".
-         Both legs pass here, so the rule table can pay live on testnet
-         (RESEARCH.md §17). Superseded copies kept on chain: 0xfa47d03b...
-         (same MOCK-pinned config, pre-freeze source), 0xA4AA0B19...
-         (the failure-path proof: leg 1 checked against the recorded shell,
-         fails, every link capped), 0x36d212b8... (the pre-fix pair - Pago
-         and mock both carried the old uint64 window, so they agreed with
-         each other and the gasless leg settled) and 0x0825e9b9... (fixed
-         source but unpinned: leg 1 checked against the recorded shell, so
-         every link was capped; abandoned after leg A paid). */
-      pago: "0xa65118a1434123648515929ce744D591ECC01a4B",
-      token: "0xa0b2C3Df01696C508859c4949D2f960f420E79b3",
+         THIS IS THE RECEIVE-FIX BUILD (the gasless leg settles through
+         receiveWithAuthorization; only bug fixes follow - mainnet tier 1
+         deploys this same source). Rule 6 state, read live: evaluatorPinned
+         TRUE - **MOCK-pinned**. The check itself is the real one and
+         re-runs both legs on every call (a view, never a stored bool), but
+         its leg-1 reference is the MOCK stand-in's own codehash
+         (0x250c2eab...8108b), not the recorded TapeOut shell. Required
+         label everywhere: "testnet pin reference is the MOCK stand-in;
+         mainnet uses the recorded TapeOut references." NEVER render a bare
+         "pinned". Both legs passed live in the 2026-11-28 exercise, so the
+         rule table can pay on testnet (RESEARCH.md §26). Superseded copies
+         kept on chain: 0xa65118a1... (the selector-fixed transfer-settling
+         build, pre-front-run-fix), 0xfa47d03b... (same MOCK-pinned config,
+         pre-freeze source), 0xA4AA0B19... (the failure-path proof: leg 1
+         checked against the recorded shell, fails, every link capped),
+         0x36d212b8... (the pre-fix pair - Pago and mock both carried the
+         old uint64 window, so they agreed with each other and the gasless
+         leg settled) and 0x0825e9b9... (fixed source but unpinned: leg 1
+         checked against the recorded shell, so every link was capped;
+         abandoned after leg A paid). */
+      pago: "0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c",
+      token: "0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed",
 
       /* The testnet rule-6 supporting cast, all three MOCK / stand-in, never
          hardware: an EVM contract standing in for the TapeOut processor, and
          a mock beacon reporting it. Shown as such on every surface. */
-      processorStandIn: "0xd71531A68a01d8f4E0ADB3aD76B68707F22F9655",
-      circuitBeaconMock: "0xA106F05F6319F0d354E8A05B9d48632d10fF673e",
+      processorStandIn: "0xDEe9cA1a79878A70e0aBAE2180bd898D7384Ea09",
+      circuitBeaconMock: "0xd712BBA75788813a32ccb7086D01c00C33281797",
 
       /* Per-link cap while evaluatorPinned() does not pass, in base units:
          10,000 pUSD at 6 decimals, read back live as
@@ -285,11 +293,11 @@ export const XLAYER = {
       /* Explorer permalinks. The oklink URL pattern was confirmed to open in
          a browser earlier; the addresses still need the explorer comparison
          (oklink is unreachable from the assistant's machine) - see
-         RESEARCH.md §17. All four addresses changed with the 2026-11-25
-         redeploy from the selector-fixed source, so these point at this
-         frozen build's Pago and token, not an earlier copy's. */
-      pagoExplorerUrl: "https://www.oklink.com/xlayer-test/address/0xa65118a1434123648515929ce744D591ECC01a4B",
-      tokenExplorerUrl: "https://www.oklink.com/xlayer-test/address/0xa0b2C3Df01696C508859c4949D2f960f420E79b3",
+         RESEARCH.md §17. All four addresses changed with the 2026-11-28
+         receive-fix redeploy, so these point at this build's Pago and token,
+         not an earlier copy's. */
+      pagoExplorerUrl: "https://www.oklink.com/xlayer-test/address/0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c",
+      tokenExplorerUrl: "https://www.oklink.com/xlayer-test/address/0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed",
 
       /* Both read live after deploy: `feeBps()` answered 50 (0.5%) and the
          fee account is the deployer itself. */
@@ -312,7 +320,10 @@ export const XLAYER = {
       chainId: 196,
       rpc: "https://rpc.xlayer.tech",
       explorer: "https://www.oklink.com/xlayer",
-      pago: "0x2fC4180db7318F4364F6FC559A25359c9F537D3e", // fixed build, step 8: RESEARCH.md §21
+      // receive-fix build (settles via receiveWithAuthorization): tx
+      // 0x80b8b631…5db1, block 77,067,066, RESEARCH.md §26. Supersedes
+      // 0x2fC4180db7318F4364F6FC559A25359c9F537D3e (transfer-settling build).
+      pago: "0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0",
       tokens: [
         {
           address: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",

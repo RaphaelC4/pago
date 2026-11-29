@@ -212,7 +212,6 @@ contract PagoGaslessForkTest is Test {
     /// reason USDG (not USD0) first exposed the bug.
     function test_usdgRejectsTheOldSelector() public {
         bytes32 nonce = _boundNonce(USDG_LINK_ID);
-        bytes32 terms = pago.termsHash(USDG_LINK_ID);
         bytes memory sig = _signAuth(USDG, address(pago), AMOUNT, 0, NO_DEADLINE, nonce);
 
         // Pago now sends 0xcf092995 (uint256) and USDG accepts it - so to
@@ -290,13 +289,85 @@ contract PagoGaslessForkTest is Test {
         pago.payWithAuthorization(LINK_ID, payer, short, 0, NO_DEADLINE, nonce, sig, terms);
     }
 
+    // ── the front-run fix, against the genuine tokens ─────────────────────
+
+    /// `cast sig "receiveWithAuthorization(address,address,uint256,uint256,uint256,bytes32,bytes)"`
+    /// = 0x88b7ab63 - the selector both genuine tokens answer on X Layer
+    /// mainnet (each reverts with its own auth error; a genuinely absent
+    /// selector reverts empty on USD0 and `FacetNotFound` on USDG).
+    bytes4 constant RECEIVE_WITH_AUTHORIZATION_BYTES = 0x88b7ab63;
+
+    /// `cast sig "transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,bytes)"`
+    /// = 0xcf092995 - the transfer route an attacker would try instead.
+    bytes4 constant TRANSFER_WITH_AUTHORIZATION_BYTES = 0xcf092995;
+
+    /// THE FIX, proven on the real contracts. An observer of the payer's
+    /// signature can spend it nowhere but through Pago: the receive is
+    /// accepted only from the recipient (Pago), and a receive signature does
+    /// not verify under the transfer typehash. Both direct routes into the
+    /// token therefore revert on USD0 - the exact grief
+    /// test/PagoFrontRun.t.sol reproduces against the mock can no longer
+    /// happen here, and the honest settlement afterwards still works because
+    /// neither attempt burned the nonce.
+    function test_thirdPartyCannotSpendTheSignatureOnUSD0() public {
+        _signatureIsUnspendableOutsidePago(USDT0, LINK_ID);
+    }
+
+    /// The same proof for the OTHER allowlisted token, USDG (a diamond): the
+    /// two selector probes showed it answers receiveWithAuthorization with
+    /// its own auth errors and absent selectors with FacetNotFound, but only
+    /// a live attempt can show that a third party is refused and the payer's
+    /// signature survives for Pago.
+    function test_thirdPartyCannotSpendTheSignatureOnUSDG() public {
+        _signatureIsUnspendableOutsidePago(USDG, USDG_LINK_ID);
+    }
+
+    function _signatureIsUnspendableOutsidePago(address token, string memory linkId) internal {
+        bytes32 nonce = _boundNonce(linkId);
+        bytes32 terms = pago.termsHash(linkId);
+        bytes memory sig = _signAuth(token, address(pago), AMOUNT, 0, NO_DEADLINE, nonce);
+        address attacker = makeAddr("attacker");
+
+        // Route 1: the attacker submits the RECEIVE directly to the token,
+        // with Pago as the intended recipient - the token must refuse anyone
+        // who is not that recipient.
+        vm.prank(attacker);
+        (bool received, bytes memory receiveRet) = address(token).call(
+            abi.encodeWithSelector(RECEIVE_WITH_AUTHORIZATION_BYTES, payer, address(pago), AMOUNT, 0, NO_DEADLINE, nonce, sig)
+        );
+        console.log("direct receiveWithAuthorization by a third party succeeded:", received);
+        console.log("  revert data:", vm.toString(receiveRet));
+        assertFalse(received, "nobody but Pago may spend the signature as a receive");
+
+        // Route 2: the attacker submits the same bytes as a TRANSFER - the
+        // typehash differs, so the recovered signer is not the payer.
+        vm.prank(attacker);
+        (bool transferred, bytes memory transferRet) = address(token).call(
+            abi.encodeWithSelector(TRANSFER_WITH_AUTHORIZATION_BYTES, payer, address(pago), AMOUNT, 0, NO_DEADLINE, nonce, sig)
+        );
+        console.log("direct transferWithAuthorization by a third party succeeded:", transferred);
+        console.log("  revert data:", vm.toString(transferRet));
+        assertFalse(transferred, "a receive signature must not verify as a transfer");
+
+        // Neither attempt burned the nonce: the honest relayer still settles.
+        vm.prank(payee);
+        pago.payWithAuthorization(linkId, payer, AMOUNT, 0, NO_DEADLINE, nonce, sig, terms);
+        assertEq(IERC20View(token).balanceOf(address(pago)), AMOUNT, "the honest settlement must still escrow");
+        console.log("signature still settleable through Pago after both refused attempts: OK");
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────
 
-    /// The EIP-712 digest a genuine token verifies: the standard
-    /// TransferWithAuthorization typehash with uint256 validAfter/validBefore,
-    /// structurally identical to Phase0Fork's proven construction. The domain
-    /// separator is read from whichever token the link is denominated in -
-    /// USD0 and USDG are different contracts with different domains.
+    /// The EIP-712 digest a genuine token verifies for Pago's settlement:
+    /// the `ReceiveWithAuthorization` typehash with uint256
+    /// validAfter/validBefore - the shape Phase0Fork proves USD0 verifies for
+    /// `receiveWithAuthorization`, and what these settle-through-Pago tests
+    /// prove for USDG as well. The transfer typehash is deliberately NOT
+    /// used: it is what makes an observed signature unspendable at the token
+    /// by anyone but Pago (see `_signatureIsUnspendableOutsidePago`). The
+    /// domain separator is read from whichever token the link is
+    /// denominated in - USD0 and USDG are different contracts with different
+    /// domains.
     function _digestOf(address token, address from, address to, uint256 value, uint256 after_, uint256 before_, bytes32 nonce)
         internal
         view
@@ -305,7 +376,7 @@ contract PagoGaslessForkTest is Test {
         bytes32 structHash = keccak256(
             abi.encode(
                 keccak256(
-                    "TransferWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
+                    "ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
                 ),
                 from,
                 to,

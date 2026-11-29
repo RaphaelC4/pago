@@ -1725,7 +1725,7 @@ async function runSignGasless(id, amount) {
       chainId: CHAIN_ID,
       verifyingContract: TOKEN,
       from: account,
-      to: PAGO, // the contract is the transfer's recipient (Pago.sol: transferWithAuthorization(from, address(this), …))
+      to: PAGO, // the contract is the receive's recipient — and the only account that may submit the signature (Pago.sol: receiveWithAuthorization(from, address(this), …))
       value: amount,
       nonce,
     });

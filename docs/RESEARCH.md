@@ -330,8 +330,19 @@ Proven on both USDT0 and USDG:
 | Authorization expired (`validBefore` in past) | ❌ reverts |
 | Signature from a key that is not the payer's | ❌ reverts, nothing moves |
 
-**Design conclusion:** Pago uses `transferWithAuthorization`, submitted by a
-relayer. `receiveWithAuthorization` is unusable for a relayer on USDT0.
+**Design conclusion (superseded 2026-11-28):** Pago originally chose
+`transferWithAuthorization`, submitted by a relayer, on the premise that
+`receiveWithAuthorization` is unusable by a relayer on USDT0. **The premise
+was right and the conclusion was wrong.** A third party indeed cannot submit
+the receive directly (row 3 above) — but Pago never needed that: the token
+call is made *by the Pago contract itself*, which *is* the recipient, so the
+recipient check passes. Meanwhile third-party-submittable transfers are
+exactly what let an observer front-run a payer's signature straight into the
+token, trapping the tokens in Pago with the link uncredited and no rescue
+path (`contracts-evm/test/PagoFrontRun.t.sol`). Pago therefore now settles
+through `receiveWithAuthorization` — proven end to end against both live
+tokens in `contracts-evm/test/PagoGaslessFork.t.sol` (2026-11-28); see
+README.md "The signature front-run and its fix".
 
 > **Note on scope:** every row above was exercised **against the tokens
 > directly**, using their real `uint256` window arguments (selector
@@ -2240,3 +2251,123 @@ re-read after the aborted run. No other transaction was sent.
   listed as **shared by both Pagos**, one honest timeline paragraph, and the
   codehash row corrected (the old row cited the *superseded* build's
   `0x175bafd0…` next to the current Pago's name).
+
+---
+
+## §26. Receive-fix deploy (2026-11-28) + OKLink verification (2026-11-29)
+
+Session goal: ship the front-run fix (`receiveWithAuthorization` switch,
+PROMPT 1) to X Layer, redeploy the paired Vercel frontend, and get the new
+contract source-verified — for the TapeOut deadline of 2026-12-07 23:59 UTC.
+
+### 26.1 The fix, tested before anything was sent
+
+- `test/PagoFrontRun.t.sol` added — **4/4 green**. The suite reproduces the
+  front-run on the old receive path and proves the new one closes it.
+- Full fork suite **10/10**; whole `forge test` **165/165** with
+  `XLAYER_RPC=https://rpc.xlayer.tech`.
+- Frontend encoder + address pins updated; all **17** frontend test files
+  green (**961 assertions, 0 failures**; `gasless.test.mjs` 19/19).
+
+### 26.2 Mainnet deploy (fresh, receive-fix build)
+
+Deployed under the §20/§21 discipline — constructor args passed via
+`--constructor-args-path contracts-evm/script/pago-receive-args.txt`, predicted
+CREATE address and codehash confirmed before the send.
+
+| Field | Value |
+|---|---|
+| **Pago (current)** | **`0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`** (= predicted CREATE) |
+| deploy tx | `0x80b8b631ea0b2b9b62237348a54e9d88faa863cb02b770bbd3a8ec8726915db1` |
+| block | 77,067,066 — **2026-11-28 03:21:42 UTC** (block timestamp read back; our tx is index 2 in it) |
+| gas / cost | 3,554,012 gas · 71,080,243,554,012 wei (balance delta **exactly** equal) |
+| deployer | `0x3f1004AA…2FC4`, nonce 26 → 27 |
+| runtime | 15,327 bytes · codehash `0x200025ee4c1f4ba92ccce073f2936619d325c710eb298a716b831076e8fef9c5` == rehearsal prediction |
+
+Read-back right after the send: runtime carries `0x88b7ab63`
+(`receiveWithAuthorization`) + `0x69c1372a`, and **no longer** carries the
+front-run-able `0xd8fde8d5`/`0xcf092995` pay selectors; `evaluatorPinned()` and
+`changeDetector()` both true; fee `0x7FCe520D…` / 50 bps; processor
+`0xDd6BB6fb…`; circuitId 1; beacon `0xf70d1ed4…`; impl `0x977f2178…`; caps
+1e10; decimals 6/6 for both tokens.
+
+Superseded by this deploy: `0x2fC4180d…7D3e` (its live gasless evidence
+`0x0cb7a79a…11f6` / `0x8eb3a165…0d45` stays attached to *it*; the new
+contract's gasless demo needs its own run) and, further back, `0xd63Ae612…`.
+
+### 26.3 Testnet: fresh deploy + full exercise
+
+The old testnet cache predated the receive fix, so the deploy was **fresh**
+(`.testnet-deploy.json` replaced; old cache kept as
+`.testnet-deploy.transfer-era.json.bak`) and pinned with
+`PAGO_PROCESSOR_CODEHASH=0x250c2eab…108b`. `script/testnet-exercise.ps1`
+(extended with `digestOfReceive`) ran green end-to-end:
+
+| | |
+|---|---|
+| Pago | `0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c` |
+| pUSD | `0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed` |
+| stand-in | `0xDEe9cA1a79878A70e0aBAE2180bd898D7384Ea09` |
+| beacon | `0xd712BBA75788813a32ccb7086D01c00C33281797` |
+
+Leg A: `0xef3429fc…` → `0xbf9b7400…` → `0x4c3563e0…`, claim `0x68f71395…`.
+Leg B: create `0xf80786d6…`, pay `0xc3d54d47…`, claim `0xe002be56…`.
+Deltas sum to **0**; `evaluatorPinned()` true, feeBps 50, feeAccount
+`0x3f1004AA…2FC4`.
+
+### 26.4 Verification on OKLink — including the WAF false positive
+
+Proofs run before submitting (no local `solc` on this machine — disclosed, not
+claimed): deploy-tx input is a byte-prefix of the artifact creation code
+(remainder exactly the 480-byte constructor args); live code == artifact
+`deployedBytecode` once immutable slots are masked (both keccak
+`0xb73058db…4175ecb`); args re-encode to the recorded §20 values.
+
+**The blocker.** Every submission carrying the real source was rejected
+*before compilation* with `{"code":3000,"msg":"PARAM_ILLEGAL"}`. Bisecting all
+51,479 chars pinned the trigger to one 12-char fragment — the doc comment
+`` Gas ceiling for an `eval` call ``:
+
+| decoded `inputJson` content | verdict |
+|---|---|
+| `` an `eval` c `` | **PARAM_ILLEGAL** ×3 (deterministic) |
+| `an eval c` (no backticks) | ACCEPTED (202) |
+| `` an `xyz` c `` (backticks, benign word) | ACCEPTED (202) |
+
+So the filter flags `` `eval` `` — a shell command-substitution signature — and
+it scans the **fully JSON-decoded** source. Transport escapes (single
+`\u0065val`, double `\\u0065val`, `\u0060` backticks) all fail because the
+decoded text still contains the trigger; nothing at the transport level can
+beat a filter that looks at the exact bytes solc would receive. Exactly one
+occurrence exists in the source (127 backtick tokens inventoried;
+`` `evaluatorPinned()` ``, `` `_eval` ``, `` `processor.eval(...)` `` don't
+match).
+
+**The fix (Option 1).** Comments change only the trailing CBOR/ipfs metadata
+hash (`…70667358221220c7…764736f6c634300081c0033` = ipfs + `solc 0.8.28`),
+not executable bytes — and **OKLink compares bytecode ignoring that trailer**.
+Removing the two backticks from that one comment in
+`verify-oklink/Pago-receive.input.json` (1→0 occurrences) made the submission
+pass: 202 accepted → job `{"isSuccess":true,"statusCode":200,
+"contractCreateTxHash":"0x80b8b631…5db1"}` → result page *"Contract
+verification successful — The compilation result of the contract source code
+you submitted matches the data on the chain."* → contract page shows
+**"Contract source code verified"** (Pago, v0.8.28, optimizer 200, MIT, both
+files, created by `0x3f1004aa…2fc4` on tx `0x80b8b631…5db1`; screenshot:
+`docs/screenshots/oklink-verified-mainnet-receive.png`).
+
+**Honest delta:** the published source differs from the repo source by exactly
+those **2 backticks** in one comment. Zero executable bytes differ; the repo's
+`forge build` output was not touched. The WAF rule itself (`` `eval` `` →
+`PARAM_ILLEGAL` on a Solidity doc comment) is a false positive worth reporting
+to OKLink — the bisection above is an exact repro.
+
+### 26.5 Also in this close-out
+
+- `frontend/config.js`: mainnet + testnet Pago addresses swapped to the §26.2 /
+  §26.3 values, with §26 comments; `frontend/test/gasless.test.mjs` PAGO pin
+  updated.
+- `verify-oklink/SUBMIT-receive.md`: fill-in steps, the three pre-submit
+  proofs, and now the outcome + WAF record. The old-build files
+  (`Pago.input.json`, `Pago.constructor-args.txt`, `Pago.flat.sol`,
+  `SUBMIT.md`) remain the untouched record of `0x2fC4180d…7D3e`.

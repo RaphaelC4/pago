@@ -497,7 +497,7 @@ contract PagoRuleTest is Test {
         view
         returns (bytes memory)
     {
-        bytes32 digest = token.digestOf(from, address(pago), value, validAfter, validBefore, nonce);
+        bytes32 digest = token.digestOfReceive(from, address(pago), value, validAfter, validBefore, nonce);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, digest);
         return abi.encodePacked(r, s, v);
     }

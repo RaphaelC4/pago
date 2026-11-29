@@ -9,18 +9,19 @@ present) on that chain; **config** means it is a fixed parameter.
 
 ## 1. Network blocks
 
-`frontend/config.js`, `XLAYER.pago.mainnet` is currently `null` — fill it with
-this block. Testnet block stays as-is.
+`frontend/config.js`, `XLAYER.pago.mainnet` carries this block (set for the
+2026-11-28 receive-fix deploy, RESEARCH §26). The testnet block was also
+refreshed to the 2026-11-28 testnet deploy.
 
 | Key | Mainnet value | Evidence |
 |---|---|---|
 | `chainId` | `196` | read back (deploy run) |
 | `rpc` | `https://rpc.xlayer.tech` (alt `https://xlayerrpc.okx.com`) | config |
 | `explorer` | `https://www.oklink.com/xlayer` | config |
-| `pago` | `0x2fC4180db7318F4364F6FC559A25359c9F537D3e` — **fixed build live since 2026-11-25 (step 8); the old `0xd63Ae612…492c` is superseded (carries the selector bug, no link ever created on it)** | read back: receipt status `0x1`, block 76,820,955, tx `0x37683583826c0b16601ef067172287e767d7e788933da61a2f39296e51e98fe7`, runtime codehash `0x684a360f7560dfc77c2782f0309580fde43354521d669e7f6c5f535065d598ed` == pre-send prediction (RESEARCH §21) |
+| `pago` | `0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0` — **current build, receive-fix (front-run) deploy live since 2026-11-28, source verified on OKLink (2026-11-29); superseded `0x2fC4180d…7D3e` (2026-11-25 selector-fixed build, has the 0.1 USD₮0 gasless settlement) and `0xd63Ae612…492c` (selector bug, no link ever created on it)** | read back: receipt status `0x1`, block 77,067,066 (2026-11-28 03:21:42 UTC), tx `0x80b8b631ea0b2b9b62237348a54e9d88faa863cb02b770bbd3a8ec8726915db1`, runtime codehash `0x200025ee4c1f4ba92ccce073f2936619d325c710eb298a716b831076e8fef9c5` == pre-send prediction (RESEARCH §26) |
 | `token` | **two** tokens (this deployment accepts both) | read back: `isTokenAllowed` true for each |
 | USD₮0 | `0x779Ded0c9e1022225f8E0630b35a9b54bE713736`, 6 decimals, EIP-3009 | read back: `isTokenAllowed` true, `expectedDecimals` 6; EIP-3009 proven Phase 0 (RESEARCH §8) |
-| USDG | `0x4ae46a509F6b1D9056937BA4500cb143933D2dc8`, 6 decimals, EIP-3009 (diamond) | same; both tokens implement the **fixed** selector `0xcf092995`, not Pago's old `0xd8fde8d5` |
+| USDG | `0x4ae46a509F6b1D9056937BA4500cb143933D2dc8`, 6 decimals, EIP-3009 (diamond) | same; both tokens implement the **fixed** selector `0xcf092995`, not Pago's old `0xd8fde8d5`, and `receiveWithAuthorization` `0x88b7ab63` — the receive is what Pago settles through as of 2026-11-28 (front-run fix) |
 | `feeBps` | `50` (0.5%) | read back: `feeBps()` = 50 |
 | `feeAccount` | `0x7FCe520D881454EA234d371E1256B75843609b62` | read back: `feeAccount()` |
 | `unpinnedCap` | `10_000_000_000` per token (10,000 at 6 decimals) | read back: `MAX_LINK_AMOUNT_UNPINNED(token)` for both |
@@ -165,20 +166,33 @@ full rule card as it renders today.
   (`"Payment delivered and verified on NEAR"`) — the X Layer page needs its own
   honest sentence; don't reuse the NEAR one.
 - **Gasless on mainnet is proven — claim it exactly that far, no further.**
-  The current mainnet Pago `0x2fC4180db7318F4364F6FC559A25359c9F537D3e` is
-  the corrected build: its EIP-3009 hop asks for the `uint256` window the
-  real tokens have (`0xcf092995`). The selector bug (`uint64` window args →
+  The 0.1 USD₮0 gasless payment settled on 2026-11-25 through the then-current
+  Pago `0x2fC4180d…7D3e` (the corrected-selector build) with the payer
+  spending zero OKB (`docs/RESEARCH.md` §22), and the pay card's *Sign
+  payment authorization* button has since been clicked through in a browser on
+  mainnet — relay tx `0xda916130…fd51d`, status 1. That settlement belongs to
+  `0x2fC4180d…7D3e`; the current contract `0xE0cB4eef…9eDC0` has **no mainnet
+  gasless demo yet** — its gasless path is proven by the fork suite and the
+  2026-11-28 testnet exercise (RESEARCH §26.3), not by a mainnet settlement.
+  The selector bug (`uint64` window args →
   `0xd8fde8d5`) belongs to the superseded `0xd63Ae612…492c`, which carries
-  it and never had a link created on it. A real 0.1 USD₮0 gasless payment
-  settled through the current contract on 2026-11-25 with the payer spending
-  zero OKB (`docs/RESEARCH.md` §22), and the pay card's *Sign payment
-  authorization* button has since been clicked through in a browser on
-  mainnet — relay tx `0xda916130…fd51d`, status 1. The page offers both
+  it and never had a link created on it. The page offers both
   payer paths: gasless sign/submit beside the ordinary `approve` + `pay`
   fallback. Do not claim more than that — no relay service exists, and the
   UI keeps a signed draft with the account that signed it (the contract,
   not the page, is what accepts a relay from anyone). Full record:
   `README.md` "The gasless selector bug and its fix".
+- **The front-run fix IS deployed (2026-11-28).** The source and this
+  frontend pair `receiveWithAuthorization` (`0x88b7ab63`): the wallet signs
+  `ReceiveWithAuthorization`, and only Pago — the recipient — can submit
+  it to the token, so an observer of the signature cannot spend it
+  (`README.md` "The signature front-run and its fix"). That pairing went
+  live together on 2026-11-28: contract `0xE0cB4eef…9eDC0` (deploy tx
+  `0x80b8b631…5db1`, source verified on OKLink) and the deployed site's
+  pinned address (RESEARCH §26). A receive-signed authorization sent to the
+  predecessor `0x2fC4180d…7D3e` would revert at the token, so claim
+  gasless-on-mainnet for *that* contract only with the 2026-11-25
+  settlement as evidence. The ordinary `pay()` path is unaffected.
 
 ## 9. README verification marks
 

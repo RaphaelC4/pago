@@ -1,8 +1,12 @@
 /* Pago — the gasless payer path: EIP-712 typed data and calldata.
 
-   The payer signs a TransferWithAuthorization off-chain; any connected
-   wallet may submit it and pay the gas. This module only *builds* the two
-   payloads the wallet and the chain need:
+   The payer signs a ReceiveWithAuthorization off-chain; any connected
+   wallet may submit it to Pago — and only to Pago. The token accepts a
+   receive solely from its recipient, so nobody who observes the signature
+   can spend it into the contract directly: that front-run would land the
+   payer's tokens in Pago with the link uncredited and no rescue function
+   (contracts-evm/test/PagoFrontRun.t.sol). This module only *builds* the
+   two payloads the wallet and the chain need:
 
      1. authorizationTypedData — the object fed to eth_signTypedData_v4.
         The digest is computed wallet-side; this file never hashes.
@@ -13,10 +17,14 @@
    (token name() for the domain, authorizationNonce() and termsHash() as
    message fields) — the same rule the pay path follows in xlayer.js.
 
-   Constants match the settlement proven on X Layer mainnet in tx
+   Bounds match the settlement proven on X Layer mainnet in tx
    0x0cb7a79a…811f6: validAfter = 0, validBefore = uint64 max, domain
    version "1". frontend/test/gasless.test.mjs replays that transaction's
-   calldata byte for byte against this encoder. */
+   calldata byte for byte against this encoder. The struct name is the one
+   both live tokens verify for the receive — ReceiveWithAuthorization,
+   settled end to end against USD₀ and USDG on a mainnet fork
+   (contracts-evm/test/PagoGaslessFork.t.sol) — not the transfer struct the
+   pre-fix build signed. */
 
 import { SEL, callData } from "./abi.js";
 
@@ -26,9 +34,12 @@ import { SEL, callData } from "./abi.js";
 export const VALID_AFTER = 0n;
 export const VALID_BEFORE = 2n ** 64n - 1n;
 
-/* The EIP-712 struct the token verifies. Field order and types are the
-   tokens' own, proven against both USD₮0 and USDG DOMAIN_SEPARATORs
-   (docs/RESEARCH.md §16; contracts-evm/test/Phase0Fork.t.sol). */
+/* The EIP-712 struct the receive verifies. Field order and types are the
+   tokens' own — identical to the transfer struct, so only the struct name
+   (and with it the typehash) differs — proven against both USD₮0 and USDG
+   DOMAIN_SEPARATORs (docs/RESEARCH.md §16;
+   contracts-evm/test/Phase0Fork.t.sol), with the receive itself settled
+   end to end against both tokens in PagoGaslessFork.t.sol. */
 export const PAY_AUTH_TYPES = [
   { name: "from", type: "address" },
   { name: "to", type: "address" },
@@ -67,9 +78,9 @@ export function authorizationTypedData({
   return {
     types: {
       EIP712Domain: DOMAIN_FIELDS,
-      TransferWithAuthorization: PAY_AUTH_TYPES,
+      ReceiveWithAuthorization: PAY_AUTH_TYPES,
     },
-    primaryType: "TransferWithAuthorization",
+    primaryType: "ReceiveWithAuthorization",
     domain: {
       name,
       version: "1",

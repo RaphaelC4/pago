@@ -110,11 +110,13 @@ contract Phase0ForkTest is Test {
         return vEmpty == onchain;
     }
 
-    /// The path Pago will use: the payer signs once, a **third party** (our
-    /// relayer) submits `transferWithAuthorization`. This is the gasless path.
-    /// Note USDT0's `receiveWithAuthorization` is recipient-only
-    /// (`TetherToken: to != msg.sender`), so that variant is not usable by a
-    /// relayer.
+    /// TOKEN FACT, not Pago's path: a third party may submit
+    /// `transferWithAuthorization` directly on both tokens — which is exactly
+    /// the property that made the signature front-run possible (an observer
+    /// could spend the payer's signature into the token without Pago, leaving
+    /// the link uncredited). Pago now settles through `receiveWithAuthorization`
+    /// instead, where only the recipient — Pago itself — may submit; see
+    /// test/PagoFrontRun.t.sol and test/PagoGaslessFork.t.sol.
     function test_eip3009TransferAuthorizationByThirdParty() public {
         _proveTransferMoves(USDT0);
     }

@@ -497,6 +497,18 @@ contract Pago {
     /// signs an EIP-3009 authorization off-chain and a third party submits it.
     /// The nonce stays bound to `(linkKey, from)`, and `expectedTermsHash` binds
     /// the payer to the onchain terms exactly as `pay` does (rule 4).
+    ///
+    /// The token hop is `receiveWithAuthorization`, NOT
+    /// `transferWithAuthorization`. A transfer-shaped spend is submittable by
+    /// ANY account, so anyone observing the signature could send it to the
+    /// token first: the tokens would land in Pago, the nonce would burn, this
+    /// call would revert, and the link would stay `Open` while the payer's
+    /// tokens sat in the contract with no rescue function to release them -
+    /// permanently so for a cancelled or expired link, which can never be
+    /// credited again. A receive is accepted only from the recipient itself,
+    /// so Pago is the one account that can spend the signature, and both live
+    /// tokens verify it under the `ReceiveWithAuthorization` typehash, which a
+    /// transfer-shaped call of the same bytes does not match.
     function payWithAuthorization(
         string calldata linkId,
         address from,
@@ -522,7 +534,7 @@ contract Pago {
 
         emit LinkPaid(key, from, value);
 
-        IEIP3009(l.token).transferWithAuthorization(from, address(this), value, validAfter, validBefore, nonce, signature);
+        IEIP3009(l.token).receiveWithAuthorization(from, address(this), value, validAfter, validBefore, nonce, signature);
     }
 
     // ── payout ─────────────────────────────────────────────────────────────
@@ -930,10 +942,16 @@ interface IBeaconLike {
     function implementation() external view returns (address);
 }
 
-/// EIP-3009 `transferWithAuthorization`. Proven live on X Layer mainnet for
-/// USDT0 and USDG in Phase 0 (docs/RESEARCH.md section 8).
+/// EIP-3009 `receiveWithAuthorization` - selector 0x88b7ab63 (the `bytes`
+/// shape), probed live against both allowlisted tokens on X Layer mainnet:
+/// USD0 and USDG each answer it with their own auth error, while a genuinely
+/// absent selector reverts empty on USD0 and `FacetNotFound` on USDG. The
+/// token accepts the call only from the recipient, which is the whole point:
+/// Pago passes `address(this)` as `to`, so nobody else can spend the payer's
+/// signature into the contract (Phase0Fork proves USD0's recipient-only
+/// behaviour and the `ReceiveWithAuthorization` typehash it verifies).
 interface IEIP3009 {
-    function transferWithAuthorization(
+    function receiveWithAuthorization(
         address from,
         address to,
         uint256 value,

@@ -352,18 +352,21 @@ Send-Tx "createLink $IdB" {
 # signature we are about to produce can only ever settle this one link.
 $linkKey = Call "linkKeyOf($IdB)" { cast call $Pago "linkKeyOf(string)(bytes32)" $IdB }
 $nonce = Call "authorization nonce" { cast call $Pago "authorizationNonce(bytes32,address)(uint256)" $linkKey $Deployer }
-# authorizationNonce returns a uint256, but both digestOf and
-# payWithAuthorization declare the nonce as bytes32 - Pago.t.sol:866 does the
-# same `bytes32(uint256)` cast and Pago.sol:289 converts back with
-# `uint256(nonce)`. Left as decimal, cast parses it as hex and fails with the
+# authorizationNonce returns a uint256, but both digestOfReceive and
+# payWithAuthorization declare the nonce as bytes32 - the tests do the same
+# `bytes32(uint256)` cast and Pago.sol (authorization-bound-to-link require)
+# converts back with `uint256(nonce)`. Left as decimal, cast parses it as hex and fails with the
 # misleading "odd number of digits". Convert with cast's own to-hex (a
 # BigInteger's "x" format emits a stray leading nibble on this value, giving
 # 65 digits instead of 64) and pad out to the fixed width a bytes32 needs.
 $nonceHex = (Call "nonce as bytes32" { cast to-hex $nonce }) -replace "^0x", ""
 $nonce = "0x" + $nonceHex.PadLeft(64, "0")
 $validBefore = "18446744073709551615"                     # type(uint64).max
+# digestOfReceive, not digestOf: the fixed Pago settles gasless payments by
+# having the PAYER's signature authorize a transfer to Pago (receive), which
+# Pago then forwards - signing the transfer digest would be rejected.
 $digest = Call "EIP-3009 digest" {
-    cast call $Token "digestOf(address,address,uint256,uint256,uint256,bytes32)(bytes32)" `
+    cast call $Token "digestOfReceive(address,address,uint256,uint256,uint256,bytes32)(bytes32)" `
         $Deployer $Pago $Amount 0 $validBefore $nonce
 }
 Write-Host ("  digest {0}" -f $digest) -ForegroundColor DarkGray

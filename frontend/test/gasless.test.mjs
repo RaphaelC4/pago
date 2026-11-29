@@ -9,7 +9,10 @@
  * The typed-data assertions pin the EIP-712 shape docs/RESEARCH.md §16
  * proved against both real tokens: domain version "1", uint fields as
  * decimal strings, nonce as 0x-hex, validAfter 0 and validBefore uint64 max
- * — the window the demo settled under.
+ * — the window the demo settled under — under the struct name the receive
+ * verifies, ReceiveWithAuthorization: settled end to end against both live
+ * tokens on a mainnet fork (contracts-evm/test/PagoGaslessFork.t.sol), and
+ * the only shape an observer of the signature cannot spend directly.
  *
  * Nothing here touches the network; every value below came from chain. */
 
@@ -79,7 +82,7 @@ eq(
 );
 
 console.log("EIP-712 typed data (docs/RESEARCH.md §16)");
-const PAGO = "0x2fC4180db7318F4364F6FC559A25359c9F537D3e";
+const PAGO = "0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0"; // receive-fix build, RESEARCH.md §26
 const TOKEN = "0x779Ded0c9e1022225f8E0630b35a9b54bE713736";
 const td = authorizationTypedData({
   /* USD₮0's live name() on X Layer mainnet — the domain binding the
@@ -92,7 +95,7 @@ const td = authorizationTypedData({
   value: VALUE,
   nonce: NONCE,
 });
-eq(td.primaryType, "TransferWithAuthorization", "primaryType");
+eq(td.primaryType, "ReceiveWithAuthorization", "primaryType");
 eq(td.domain.version, "1", "domain version is \"1\"");
 eq(td.domain.chainId, 196, "chainId is a number, not a string");
 eq(td.domain.verifyingContract, TOKEN, "verifyingContract is the token");
@@ -104,9 +107,9 @@ eq(td.message.validAfter, "0", "validAfter is \"0\"");
 eq(td.message.validBefore, "18446744073709551615", "validBefore is uint64 max as a decimal string");
 eq(td.message.nonce, NONCE, "bytes32 nonce stays 0x-hex");
 eq(
-  td.types.TransferWithAuthorization.map((f) => `${f.name}:${f.type}`).join(","),
+  td.types.ReceiveWithAuthorization.map((f) => `${f.name}:${f.type}`).join(","),
   PAY_AUTH_TYPES.map((f) => `${f.name}:${f.type}`).join(","),
-  "TransferWithAuthorization field order matches the tokens' struct"
+  "ReceiveWithAuthorization field order matches the tokens' struct"
 );
 eq(
   td.types.EIP712Domain.map((f) => `${f.name}:${f.type}`).join(","),

@@ -12,8 +12,9 @@
  *     human, in a dedicated testnet wallet (e2e/TESTNET.md);
  *   - NO repository secrets are read; nothing here could print one;
  *   - success is asserted on UI state only, and the link ids below are real
- *     invoices from the 2026-11-19 live re-check run (docs/RESEARCH.md §17) — if
- *     one of them is ever absent the test fails honestly rather than skipping.
+ *     invoices from the 2026-11-28 receive-fix exercise (docs/RESEARCH.md
+ *     §26.3) on the current testnet deploy — if one of them is ever absent
+ *     the test fails honestly rather than skipping.
  *
  * pUSD is MOCK. Nothing here presents it as a stablecoin, and every assertion
  * that names it names it as MOCK.
@@ -22,16 +23,18 @@
 import { test, expect } from "@playwright/test";
 import { XLAYER } from "../../../frontend/config.js";
 
-/* The 2026-11-25 MOCK-pinned frozen build's leg B: created, paid through the
-   gasless payer path by a third party and claimed, settling through the
-   DEFAULT table (claim event usedRuleSplit=false; payee received the full
-   995,000 post-fee, which is what the receipt below shows). Its sibling leg A
-   (pago-261125-020108-a) settled through the RULE table instead — payee
+/* The 2026-11-28 receive-fix exercise's leg B, on the current testnet
+   deploy: created, paid through the gasless payer path by a third party and
+   claimed, settling through the DEFAULT table — its rule shares [10, 8, 5]
+   sum to 23 steps, so the check fails and the default pays (claim event
+   usedRuleSplit=false; payee received the full 995,000 post-fee, which is
+   what the receipt below shows). Its sibling leg A
+   (pago-261128-131739-a) settled through the RULE table instead — payee
    497,500 plus the remaining seats to the rule table's other recipients —
    and is asserted in its own test further down, because the page's receipt
    now reads which table the circuit selected out of the claim event
-   (docs/RESEARCH.md §17). */
-const CLAIMED_LINK = "pago-261125-020108-b";
+   (docs/RESEARCH.md §26.3). */
+const CLAIMED_LINK = "pago-261128-131739-b";
 
 test.describe("X Layer testnet read-only", () => {
   test("the page's health check answers from the live X Layer RPC", async ({ page }) => {
@@ -77,13 +80,13 @@ test.describe("X Layer testnet read-only", () => {
     await expect(page.locator("#ledgerList .row-main").first()).toBeVisible({ timeout: 60_000 });
 
     const rows = await page.locator("#ledgerList .row-main").count();
-    expect(rows, "the payee created links in the 2026-11-25 run — an empty ledger means the read failed").toBeGreaterThan(0);
+    expect(rows, "the payee created links in the 2026-11-28 exercise — an empty ledger means the read failed").toBeGreaterThan(0);
 
     /* Stats must agree with the rows actually on screen. */
     await expect(page.locator("#statCount")).toHaveText(String(rows));
 
-    /* The 2026-11-25 run ended with both links claimed; if none of them show,
-       the status mapping or the decoder has drifted from the contract. */
+    /* The 2026-11-28 exercise ended with both links claimed; if none of them
+       show, the status mapping or the decoder has drifted from the contract. */
     const pills = await page.locator("#ledgerList .pill").allTextContents();
     expect(pills.some((p) => p === "Claimed"), `expected a Claimed link, saw: ${pills.join(", ")}`).toBe(true);
     expect(pills.every((p) => ["Open", "Paid", "Claimed", "Cancelled", "Expired"].includes(p)))
@@ -130,7 +133,7 @@ test.describe("X Layer testnet read-only", () => {
        the circuit accepted it and the claim paid the rule seats — 497,500
        to the payee, not the whole pool. The result must say "rule table"
        and print the seat the chain actually paid. */
-    await page.goto(`/xlayer.html#pay/pago-261125-020108-a`);
+    await page.goto(`/xlayer.html#pay/pago-261128-131739-a`);
 
     /* Same design as above: the card keeps its status pill and its rows —
        only the figures under them come from the claim's events, and they

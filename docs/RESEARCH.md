@@ -2293,7 +2293,8 @@ front-run-able `0xd8fde8d5`/`0xcf092995` pay selectors; `evaluatorPinned()` and
 
 Superseded by this deploy: `0x2fC4180d…7D3e` (its live gasless evidence
 `0x0cb7a79a…11f6` / `0x8eb3a165…0d45` stays attached to *it*; the new
-contract's gasless demo needs its own run) and, further back, `0xd63Ae612…`.
+contract's gasless demo needs its own run — done 2026-11-29, §27) and,
+further back, `0xd63Ae612…`.
 
 ### 26.3 Testnet: fresh deploy + full exercise
 
@@ -2371,3 +2372,163 @@ to OKLink — the bisection above is an exact repro.
   proofs, and now the outcome + WAF record. The old-build files
   (`Pago.input.json`, `Pago.constructor-args.txt`, `Pago.flat.sol`,
   `SUBMIT.md`) remain the untouched record of `0x2fC4180d…7D3e`.
+
+## §27 — Mainnet gasless re-demo on the receive-fix build (2026-11-29)
+
+The first gasless settlement **on `0xE0cB4eef…9eDC0`** — the front-run fix,
+settling through `receiveWithAuthorization` `0x88b7ab63` instead of the
+third-party-submittable `transferWithAuthorization`. Step 9's settlement
+(`0x0cb7a79a…11f6` / `0x8eb3a165…0d45`) belongs to the superseded
+`0x2fC4180d…7D3e` and stays attached to it; this is a separate run on the
+current contract, built to be comparable with it.
+
+### Authorization
+
+The exact phrase **`send mainnet demo payment`** arrived in full, case-correct,
+as a whole message (2026-11-29), satisfying the gate at
+`docs/MASTER_PROMPT.md` L59-74. An earlier partial message ("run it pls") was
+**refused** and nothing was broadcast before the phrase arrived — the
+read-only preflight ran instead.
+
+### Dollar quote (given before anything was bought or sent)
+
+| Item | Cost |
+|---|---|
+| Funding: wrap + approve + swap + transfer (≈303k gas @ 0.02 gwei) | ≈ $0.0005 |
+| Pool fee, 0.05% on 0.0014 OKB | ≈ $0.0001 |
+| Demo: create + pay + claim (1,241,897 gas @ 0.02 gwei) | ≈ $0.0021 |
+| **Total expected** | **≈ $0.003 — ceiling $0.01** |
+
+OKB $82.38 (CoinGecko `simple/price`); pool spot ≈ $82.55. **The payer spends
+0 OKB** — its balance is 0 by construction and it signs off-chain only.
+
+### The setup
+
+| What | Value |
+|---|---|
+| contract | `0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0` (§26.2) |
+| link id | `pago-261129-demo01` (verified unused before creation) |
+| amount | 100,000 base units = **0.1 USD₮0** |
+| creator / relayer / claimer | payee `0x7FCe520D881454EA234d371E1256B75843609b62` |
+| payer | `0x6256B90E4f36ee9e7A16cd29E7705dbdc539ec7b` — **0 OKB**, signs off-chain only |
+| default split | (payee, 0, 0) shares 20/0/0 — payee takes 100% |
+| rule split | (payee, payee, payee) shares 10/6/4 — every seat on the payee, so the recovery plan holds whatever the verdict |
+| `termsHash` | `0xd2ea5954dc8bf79b5f7811ba4c6c796e5bd33c8814ddda25eacf91efb1893ab1` |
+
+### Phase A — funding the payer (5 txs, all status 1)
+
+| # | tx | block | gas | what |
+|---|---|---|---|---|
+| 1 | `0xd1ab68adc1907a16da9247337a1b76aac04eaed8959171bf099cc24f5793f1ce` | 77,147,192 | 49,054 | wrap 0.0014 OKB → WOKB |
+| 2 | `0x5434f5b8d7d4fa141337054b0d376bbbaf37634ea1181cc5b3c305dcaecfe474` | 77,147,372 | 46,085 | approve SwapRouter02 |
+| 3 | `0x83377ce6b2a62f284f4d05005ce961de454e65e4244767dc40bf8115a1ef5124` | 77,147,447 | 126,149 | `exactInputSingle` WOKB→USD₮0 fee 500 |
+| 4 | `0xdca5dea891cd4f0594d9d23d7d9d19ee928628c1785332ff0081d14ba04b0953` | 77,147,479 | 60,912 | `transfer` 100,000 → payer |
+| 5 | `0x962d49f0298e2daeb728b918de52d80c3f22bd41e530d9747f664372dacbf01b` | 77,147,709 | 21,000 | 0.0001 OKB deployer → payee (see incidents) |
+
+Route is the one on record in `docs/demo-funding-20261124.log`. The swap was
+**simulated first** with a read-only `eth_call` (`amountOut` 115,486), the
+guard set to 99% = **114,331**, and the send returned 115,471 ≥ guard — so the
+swap could not have moved more than 1% against the quote. Payer ends holding
+exactly **100,000**; deployer keeps 15,471 dust.
+
+### Signature chain (built exactly as `PagoGaslessFork.t.sol`)
+
+The real USD₮0 has no `digestOf` (the call reverts), so the digest was
+constructed by hand against the domain separator read live from the token:
+
+- linkKey `keccak256(bytes("pago-261129-demo01"))` =
+  `0x5bb1c43b2566da369c9209d23777264a47c66f7e31776c7e030a5917736a5a43`
+  (18-byte id → hex `7061676f2d3236313132392d64656d6f3031`)
+- nonce `authorizationNonce(linkKey, payer)` =
+  `10132539258539828543132475218520351767170121744124760782900157124148433102820`
+  → `0x1666d061660923ca06e5706621202190b5926b8cf5633e387123b7357d4da7e4`
+  (link- and payer-bound, so this signature can settle only this one link)
+- **typehash** `keccak256("ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)")`
+  = `0xd099cc98ef71107a616c4f0f941f04c322d8e254fe26b3c6668db87aae413de8`
+  — **not** §22's transfer typehash `0x7c7c6cdb…2267`, which is the whole point
+  of the front-run fix
+- `DOMAIN_SEPARATOR` read live = `0xd591d9baf744328d9400b923cb02c9474d367d591ca1ab24d8c4068be527599d`
+  — identical to the value §22 recorded, so the domain is unchanged
+- struct hash = `0xb7cab64be32bce1b52da029d9e4a2602e3a1f5034f44d33156bf9184e34c8c8e`
+- EIP-712 digest = **`0x2f31f6692a4afc886301a60434c55c2bd0c95bf451ba81fe5ae6f1df80d8b71a`**
+- `validAfter` 0, `validBefore` type(uint64).max; signed by the payer keystore
+  with `cast wallet sign --no-hash` — the raw digest, **no EIP-191 prefix** —
+  65 bytes, **zero gas**; `cast wallet verify --address <payer>` answered
+  *"Validation succeeded. Address 0x6256B90E…ec7b signed this message."*
+- **before any broadcast**, `cast estimate` of the full
+  `payWithAuthorization` passed at **231,402** gas (step 9: 232,586): an
+  `eth_call` that exercises the token's own `ecrecover`, proving the whole
+  signature chain against live USD₮0 state first
+
+### The three transactions (all status 1)
+
+| # | tx | block | gas | evidence |
+|---|---|---|---|---|
+| createLink (payee) | `0xbfb33c652106f6d222c25c6e82579e84e263cc67b272cbc01354f643f91e11a3` | 77,147,734 | 652,886 | 1 log (`LinkCreated`) |
+| payWithAuthorization (payee relays the payer's signature) | `0xff17555c6d1f8bbb454e72351107864a0d87e009bf12d1e5f6371e19371597b3` | 77,148,205 | 221,227 | `LinkPaid(payer 0x6256B90E…, 100000)`; payer 100,000 → **0**, escrow 0 → **100,000**; the payer spent **0 OKB** |
+| claim (payee) | `0x275f6dd965a30d61ea9f58c30c9a132cbdcb9d0fc790ba6181cf60a88d8b47ec` | 77,148,279 | 367,784 | `LinkClaimed(payout 99500, fee 500, usedRuleSplit=true)` + 4×`LegPaid` + 4×`Transfer` |
+
+### What the claim proved
+
+`LinkClaimed` topic0 `0xb5b858e9…cc398` was checked against
+`keccak256("LinkClaimed(bytes32,uint256,uint256,bool)")` and matched. Its data
+decodes to **payout 0x184ac = 99,500 · fee 0x1f4 = 500 · bool = 1 →
+`usedRuleSplit = true`**: inside the mainnet claim transaction the pinned
+deployment re-ran `evaluatorPinned()` (true), `staticcall`ed the real taped-out
+Split3 processor `0xf70d1ed4…0991C` under the gas cap with the rule shares
+10/6/4, got a strict-decoded passing verdict, and the solvency check
+(sum == 20) confirmed it — so the rule table paid seat by seat.
+
+The 4 `LegPaid` legs are **500 (fee) + 49,750 + 29,850 + 19,900 = 100,000**,
+i.e. the fee plus the cumulative 10/20, 16/20, 20/20 of 99,500 — **the same
+numbers step 9 recorded**. All four `Transfer`s run escrow → payee (the payee
+is both the fee account and every seat).
+
+### Final state — conservation closes to the unit
+
+| Account | USD₮0 before → after |
+|---|---|
+| payer `0x6256B90E…ec7b` | 100,000 → **0** |
+| escrow `0xE0cB4eef…9eDC0` | 0 → 100,000 → **0** |
+| payee `0x7FCe520D…9b62` | 500 → **100,500** (99,500 payout + 500 fee) |
+
+The three deltas sum to exactly zero: nothing created, nothing lost. The payer
+finished holding **0 OKB and 0 USD₮0** — zero payer gas plus exact conservation
+is the whole demo claim.
+
+**Actual cost: 1,241,897 gas demo + 303,200 gas funding = 1,545,097 gas ×
+20,000,001 wei = 0.0000309 OKB ≈ $0.0025** — inside the $0.003 quote and the
+$0.01 ceiling.
+
+### Incidents during the run (recorded honestly)
+
+- **`rpc.xlayer.tech` DNS failed repeatedly** (`error resolving DNS: No such
+  host is known`, os error 11001) on several reads; every affected call was
+  retried with backoff and succeeded. No transaction was ever retried — each
+  send was preceded by a receipt or nonce check proving the prior attempt's
+  state.
+- **Hand-packed swap calldata was malformed**: one ABI word was 71 hex chars
+  instead of 64, so the `eth_call` returned `PARAM_ILLEGAL`. Switched to
+  `cast calldata` for the encoding; nothing was broadcast by the bad attempt.
+- **The first `createLink` was never broadcast** — gas estimation failed with
+  `out of gas: gas required exceeds: 478999`, which is exactly the payee's
+  balance (9,579,999,979,000 wei) ÷ gas price (20,000,001): it could afford
+  478,999 gas while the call needs 652,886. Fixed by moving **0.0001 OKB**
+  from the deployer to the payee (tx 5 above) — a transfer between our own
+  accounts, not a new cost, and the $0.003 quote still held. The failed
+  estimate produced no transaction, so nothing was retried.
+- `cast abi-decode` is not available in this build, so event data was decoded
+  by hand (each word is a plain 32-byte hex integer).
+
+### Proves / does not prove
+
+- **Proves:** a real 0.1 USD₮0 gasless payment settles on X Layer mainnet
+  through the **front-run-fix build `0xE0cB4eef…9eDC0`**, using
+  `receiveWithAuthorization` `0x88b7ab63` so an observer of the payer's
+  signature cannot spend it into the token; the payer held and spent **zero
+  OKB**; the nonce bound the signature to its own link; the pinned mainnet
+  Split3 processor was consulted live at claim, its verdict honoured, and the
+  payout conserved to the unit.
+- **Does not prove:** the browser path (rule 4, unchanged); the USDG leg on
+  mainnet (same fixed selector, not exercised); that a relay service exists —
+  submission was manual, by the payee.

@@ -1,6 +1,6 @@
 # Pago
 
-**Status:** Current Pago (gasless + front-run fix) is live and source-verified on X Layer mainnet — `0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`, showing "Contract source code verified" on OKLink. A real 0.1 USD₮0 gasless payment settled through its predecessor `0x2fC4180d…7D3e` on 2026-11-25, payer paid zero OKB, submission manual (no relay service). **Try it:** <https://pago-nu.vercel.app/> (mainnet: append `?chainId=196`). Reviewed and tested by the author: 150+ tests (unit, fuzz, invariant, mainnet-fork), addresses and hashes verified on-chain. Start with small amounts while you get comfortable.
+**Status:** Current Pago (gasless + front-run fix) is live and source-verified on X Layer mainnet — `0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`, showing "Contract source code verified" on OKLink. A real 0.1 USD₮0 gasless payment settled **through it** on 2026-11-29 and another through its predecessor `0x2fC4180d…7D3e` on 2026-11-25, payer paid zero OKB both times, submission manual (no relay service). **Try it:** <https://pago-nu.vercel.app/> (mainnet: append `?chainId=196`). Reviewed and tested by the author: 150+ tests (unit, fuzz, invariant, mainnet-fork), addresses and hashes verified on-chain. Start with small amounts while you get comfortable.
 
 **Send someone a link. Get paid in stablecoins.**
 
@@ -25,9 +25,11 @@ Run it from `frontend/` — static files, no build step, see
   off-chain — the card's *Sign payment authorization* button — which is then
   submitted on chain to Pago by whoever holds the signature. **Both settle on the
   mainnet contract** — a live
-  0.1 USD₮0 gasless payment settled on 2026-11-25 with the payer
-  spending zero OKB (step 9, RESEARCH §22), and the current contract
-  (`0xE0cB4eef…9eDC0`) adds the signature front-run fix on top; see
+  0.1 USD₮0 gasless payment settled through the current contract
+  (`0xE0cB4eef…9eDC0`) on 2026-11-29 with the payer spending zero OKB
+  (step 12, RESEARCH §27), which is also where the signature front-run fix
+  lives; an earlier one settled through `0x2fC4180d…7D3e` on 2026-11-25
+  (step 9, §22); see
   [The signature front-run and its fix](#the-signature-front-run-and-its-fix).
 - **The payout is computed, not argued.** At claim, the contract asks a
   published 104-gate circuit (Split3) whether the rule table holds; anything
@@ -230,7 +232,7 @@ Both USD₮0 and USDG were proven
 to support EIP-3009 on X Layer mainnet during Phase 0 — **but the first
 build of Pago's own interface asked for it with the wrong argument types**,
 so its gasless hop reverted against both tokens; the fix is live on the
-current contract, where a real gasless payment settled on 2026-11-25; see
+current contract, where a real gasless payment settled on 2026-11-29; see
 [The gasless selector bug and its fix](#the-gasless-selector-bug-and-its-fix).
 Creation itself is an ordinary transaction the creator pays for — there is no
 meta-transaction wrapper around `createLink`.
@@ -267,11 +269,13 @@ settle through ordinary transactions on X Layer:
   revert at the token, which is why the two were redeployed as a pair. The
   ordinary `pay()` path is unaffected either way. Details
   in [The signature front-run and its fix](#the-signature-front-run-and-its-fix).
-- **Settled:** a real 0.1 USD₮0 gasless payment settled through
-  `0x2fC4180d…7D3e` on 2026-11-25 with the payer spending zero OKB
-  ([`docs/RESEARCH.md` §22](docs/RESEARCH.md)) — the last settlement on that
-  build; the fix itself is proven by the fork suite and the testnet exercise
-  (RESEARCH §26.3), not yet by a mainnet gasless demo on `0xE0cB4eef…`.
+- **Settled:** a real 0.1 USD₮0 gasless payment settled through the current
+  `0xE0cB4eef…9eDC0` on **2026-11-29** with the payer spending zero OKB
+  ([`docs/RESEARCH.md` §27](docs/RESEARCH.md)) — txs `0xbfb33c65…11a3`
+  (create), `0xff17555c…97b3` (gasless pay), `0x275f6dd9…47ec` (claim),
+  `LinkClaimed(payout 99500, fee 500, usedRuleSplit=true)`. The earlier
+  settlement on 2026-11-25 went through the predecessor `0x2fC4180d…7D3e`
+  ([§22](docs/RESEARCH.md)) and stays attached to that build.
 - **Clicked through:** the pay card's *Sign payment authorization* button ran
   end to end in a browser on mainnet — create `0xf13b6e11…7081d`, relay
   submit `0xda916130…fd51d`, claim `0xa96fbfa3…313911`, each status 1 and
@@ -455,6 +459,12 @@ mainnet, evidenced by the transaction hashes below. The steps are:
     ≈ $0.006), **source verified on OKLink** with inputs
     `verify-oklink/Pago-receive.*`; frontend redeployed against it
     (RESEARCH §26)
+12. ✅ live 0.1 USD₮0 gasless demo **on the front-run-fix contract** —
+    payer signed off-chain (zero OKB), payee relayed and claimed; txs
+    `0xbfb33c65…11a3` (create), `0xff17555c…97b3` (gasless pay),
+    `0x275f6dd9…47ec` (claim), all 2026-11-29;
+    `LinkClaimed(payout 99500, fee 500, usedRuleSplit=true)`, ≈ $0.0025
+    (RESEARCH §27)
 
 **The superseded mainnet contracts.** The Pago at
 `0xd63Ae612Cf9Acb9Ac8F7801eF68E8e71068E492c` is the build that carries the
@@ -757,7 +767,7 @@ The tests assert every property below:
   check passes, so links are uncapped. Adding an always-on cap would be a
   contract change, and the source is frozen at this build.
 
-**Status:** Current Pago (gasless + front-run fix) is live and source-verified on X Layer mainnet — `0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`, showing "Contract source code verified" on OKLink. A real 0.1 USD₮0 gasless payment settled through its predecessor `0x2fC4180d…7D3e` on 2026-11-25, payer paid zero OKB, submission manual (no relay service). **Try it:** <https://pago-nu.vercel.app/> (mainnet: append `?chainId=196`). Reviewed and tested by the author: 150+ tests (unit, fuzz, invariant, mainnet-fork), addresses and hashes verified on-chain. Start with small amounts while you get comfortable.
+**Status:** Current Pago (gasless + front-run fix) is live and source-verified on X Layer mainnet — `0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`, showing "Contract source code verified" on OKLink. A real 0.1 USD₮0 gasless payment settled **through it** on 2026-11-29 and another through its predecessor `0x2fC4180d…7D3e` on 2026-11-25, payer paid zero OKB both times, submission manual (no relay service). **Try it:** <https://pago-nu.vercel.app/> (mainnet: append `?chainId=196`). Reviewed and tested by the author: 150+ tests (unit, fuzz, invariant, mainnet-fork), addresses and hashes verified on-chain. Start with small amounts while you get comfortable.
 
 ---
 
@@ -861,6 +871,7 @@ Full record: [`docs/RESEARCH.md` §16](docs/RESEARCH.md)
 EIP-3009 directly; the selector bug below was found afterwards, in Pago's own
 interface, and was fixed before the current contract was deployed** — the
 live contract carries the fix and settled a real gasless payment on
+2026-11-29 (RESEARCH §27), while its predecessor settled one on
 2026-11-25; see
 [The gasless selector bug and its fix](#the-gasless-selector-bug-and-its-fix).
 
@@ -921,7 +932,7 @@ gasless payer, who needs none: whoever submits the signature pays.
 - **No refunds.** Payment links are final once claimed.
 - **Pays in stablecoins.** USD₮0 and USDG on X Layer.
 - **No cash-out.** Pago moves stablecoins between wallets; there is no bank off-ramp.
-- **No relay service.** A normal payment is sent from the payer's own wallet; a gasless one is a free off-chain EIP-3009 signature that the payee — or any account — submits, paying the gas. **The gasless leg settles on mainnet** (proven live 2026-11-25, RESEARCH §22); there is no hosted relayer — whoever holds OKB submits it.
+- **No relay service.** A normal payment is sent from the payer's own wallet; a gasless one is a free off-chain EIP-3009 signature that the payee — or any account — submits, paying the gas. **The gasless leg settles on mainnet** (proven live 2026-11-29 on `0xE0cB4eef…`, RESEARCH §27, and on 2026-11-25 on `0x2fC4180d…`, §22); there is no hosted relayer — whoever holds OKB submits it.
 
 ---
 

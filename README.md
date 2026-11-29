@@ -99,26 +99,11 @@ The IMF page does not give a stand-alone stablecoin total for Nigeria; its $59 b
 
 ## Business reality and demand
 
-**Revenue, honestly.** At a 0.5% fee, earning $1,000 a month in fees takes about $200,000 of monthly payment volume. A first milestone of 100 invoices at an average of $300 is $30,000 of volume and $150 of fees. That is a small number, and we state it plainly: the fee is only worth building a business on if volume grows, which is why merchant embeds and more circuits are on the [roadmap](#future-work).
+**Revenue, honestly.** At a 0.5% fee, earning $1,000 a month in fees takes about $200,000 of monthly payment volume. As an illustration, 100 invoices at an average of $300 would be $30,000 of volume and $150 of fees. That is a small number, and we state it plainly: the fee is only worth building a business on if volume grows, which is why merchant embeds and more circuits are on the [roadmap](#future-work).
 
-**Demand evidence, as of 2026-11-29.** No external user has yet paid through Pago with their own money. The mainnet payments in this README were made by the author to prove the contract and the gasless path work. They show the product functions; they are not demand, and we do not count them as demand.
+**Demand evidence, as of 2026-11-29.** This submission has no external users. The mainnet payments in this README were made by the author to prove that the contract and the gasless path work. They show the product functions; they are not demand, and we do not count them as demand.
 
-We will report two numbers separately, and never blend them:
-
-| Group | What it shows |
-|---|---|
-| **Funded testers:** people given a small amount of OKB and USD₮0 to try the flow | Whether a first-time user can finish create → share → pay → release without help, and where they stall (usability) |
-| **Unfunded users:** freelancers and clients who use Pago with their own money on a real invoice | Whether anyone wants this (demand) |
-
-Anyone can check the counts themselves: links and payers are public in the contract's `LinkCreated` and `LinkClaimed` events, and funding transfers to testers are visible on-chain too.
-
-**How we plan to reach the first 10 users.**
-
-- **Who:** freelance designers, developers and writers in Nigeria who invoice clients abroad in dollars and can already hold stablecoins.
-- **Where:** Nigerian developer and freelancer communities (WhatsApp, Telegram, X, local meetups) and direct contacts in Port Harcourt.
-- **The ask:** send one real invoice through Pago, of any size, to a client who agrees to try it. A $5 invoice counts.
-- **Why they would switch:** a fee of $2 on a $400 invoice instead of a $25–45 wire fee, no account for either side, and settlement in seconds.
-- **What success looks like:** the first invoice paid by someone other than the author, then 10 distinct payees who send a second invoice unprompted.
+Anyone can check this themselves: every link and payer is public in the contract's `LinkCreated` and `LinkClaimed` events.
 
 ## Getting your money home (off-ramp guide)
 

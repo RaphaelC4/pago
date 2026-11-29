@@ -2,24 +2,29 @@
 
 **Send someone a link. Get paid in stablecoins. No account, no custody, nothing to freeze.**
 
-*Pago is an invoice link on X Layer where the client can pay with a free signature, the contract pays you exactly as fixed at creation, and the split rule is published as a 104-gate TapeOut circuit that anyone can read and re-run.*
+*Pago is an invoice link on X Layer: the client pays with a free signature, the contract pays you exactly as fixed at creation, and the split rule is published as a 104-gate TapeOut circuit that anyone can read and re-run.*
+
+**The problem.** Freelancers in Nigeria and similar markets are paid by clients abroad, and getting that money home is slow and costly. A bank wire is $25–45 in fees and 3–5 days, with your bank details handed to a stranger. PayPal and Wise are weak in many countries and carry freeze risk. "Just send me crypto" makes both sides pick the same chain, dodge wrong-network sends and understand gas — a language neither of them signed up to speak.
+
+**Who it's for.** Freelancers, developers, designers and small agencies in emerging markets (starting with Nigeria) who invoice foreign clients and already receive, or can receive, stablecoins — and their foreign clients, who should be able to pay without learning crypto.
+
+**Try it:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) — mainnet: append `?chainId=196`; the default view is testnet, labelled `MOCK` everywhere. **Demo video (≤3 min):** [ADD DEMO VIDEO LINK HERE]
+
+**Open a real, settled invoice:** [`pago-261129-demo01` on X Layer mainnet](https://pago-nu.vercel.app/xlayer.html?chainId=196#pay/pago-261129-demo01) — 0.1 USD₮0, paid gasless by a payer holding zero OKB, claimed, with the receipt rendered from the claim transaction's own events.
+
+**A payer with no OKB?** They sign a payment authorization off-chain — no gas, no approval, no OKB. Any account holding OKB submits it, the token accepts it only from the contract itself, so nobody who sees the signature can spend it, and then anyone presses *Release*. Full walkthrough: [Payer paths and gasless payments](#payer-paths-and-gasless-payments).
 
 | | |
 |---|---|
-| **Try it** | [pago-nu.vercel.app](https://pago-nu.vercel.app/) (mainnet: append `?chainId=196`) |
-| **Demo video (≤3 min)** | [ADD DEMO VIDEO LINK HERE] |
 | **Network** | X Layer mainnet (chain 196), testnet mirror (chain 1952) |
-| **Live contract** | [`0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`](https://www.oklink.com/x-layer/evm/address/0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0), source verified on OKLink |
-| **Built for** | X Layer TapeOut Accelerate (Oct 16 – Dec 7 2026) |
-| **License** | MIT |
+| **Live contract** | [`0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`](https://www.oklink.com/x-layer/evm/address/0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0), source verified on OKLink · deploy history in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md) |
+| **Built for** | X Layer TapeOut Accelerate (Oct 16 – Dec 7 2026) · MIT |
 
 > **Status:** live on X Layer mainnet. Real 0.1 USD₮0 gasless payments settled on 2026-11-29 (current contract) and 2026-11-25 (predecessor); the payer paid zero OKB both times. 150+ tests (unit, fuzz, invariant, mainnet-fork). Reviewed and tested by the author, **not externally audited**: start with small amounts.
 
 ---
 
 ## The problem
-
-Freelancers in Nigeria and similar markets are paid by clients abroad, and getting that money home is slow and costly.
 
 | Route | What it costs |
 |---|---|
@@ -36,8 +41,6 @@ Pago turns an invoice into a URL.
 1. **The freelancer creates a link** in one transaction (amount, note, expiry, payout split) and sends the URL.
 2. **The client pays** with the stablecoins already in their wallet on X Layer, in one tap. A gasless option lets them pay with a free signature and no OKB.
 3. **The contract pays out** exactly as fixed at creation: 0.5% fee, rest to the freelancer. No custody, no admin, no account for Pago to freeze.
-
-**Who it is for:** freelancers, developers, designers and small agencies in emerging markets (starting with Nigeria) who invoice foreign clients and already receive or can receive stablecoins.
 
 **Business model:** a flat 0.5% fee per paid link, enforced on-chain and immutable, paid to a fixed fee account. No subscriptions, no custody float.
 
@@ -134,7 +137,7 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 | Innovation | [A payout rule anyone can verify on-chain](#innovation-a-payout-rule-anyone-can-verify-on-chain); gasless payment with a front-run fix ([below](#security-fixes-found-after-launch)) |
 | Ecosystem integration | Own TapeOut processor on mainnet, Split3 taped out as circuit 1, live two-leg `evaluatorPinned()` check, X Layer, USD₮0 and USDG ([Why a circuit](#why-a-circuit)) |
 | Product readiness and UX | Live mainnet app, full create → share → pay → claim → receipt journey, gasless option, 150+ tests, browser e2e ([Tests](#tests)) |
-| Demo video | See the table at the top |
+| Demo video | See *Try it* at the top of this README |
 
 ---
 
@@ -149,15 +152,23 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 - **Provable from your browser:** the page replays all 32,768 possible inputs against the live processor and reports how many match (see [Prove it yourself](#prove-it-yourself)).
 - **Pinned:** the contract re-checks on every claim that the processor and circuit are still the recorded TapeOut code.
 
+**A case where the verdict changed a real payout.** On 2026-11-19, on the testnet mirror, two sibling links were paid against the same contract. Both carried the same default table (payee takes 100%) and the same three seats (payee, deployer, deployer), but different rule tables. The first rule table was `10/6/4` — 20 steps, valid — so at `claim` the circuit passed it and the payout went by the rule table: the payee received 497,500 of the 995,000 remainder, the second seat received 497,500. The sibling's rule table was `10/8/5` — 23 steps, not 100% — the circuit rejected it, and the claim fell back to the default table, paying the whole 995,000 to the payee. Each claim's own event says which table paid (`usedRuleSplit` true and false), and every delta summed to zero. Record: [RESEARCH §17](docs/RESEARCH.md) — claims `0xf69d9a08…` and `0xd5c0d1f4…`.
+
+**Honest about that case.** It was a testnet exercise with MOCK tokens, and the verdict came from the labelled EVM stand-in executing the real Split3 netlist bytes — not the taped-out hardware. The same two-leg exercise runs against a fork of mainnet with the recorded TapeOut references (fork suite in `contracts-evm/test/`). And **no mainnet payout has yet turned on a circuit verdict**: the 2026-11-29 mainnet demo link deliberately gave its rule table the same payee as its default table (every seat on the payee), so the settlement held whichever table the circuit chose. The claim event still records `usedRuleSplit=true` — the taped-out processor answered and the rule table paid.
+
+**Plainly:** Split3 is a minimal, exhaustively verified proof of the pattern — the smallest rule that could be taped out, checked on all 32,768 of its possible inputs by two independent implementations. It is not a rule that has yet changed a mainnet payout, and richer rules are future work (the circuit identity is immutable, so a new netlist means a new deployment).
+
 **What the circuit is for, and what it is not.** The circuit makes the split rule *publicly verifiable on-chain*. It is **not** what keeps your money safe. Safety comes from the contract: the payout can only go to the recipients fixed at creation, the contract re-checks the 100% sum itself, and any circuit problem falls back to the default table. If the circuit disappeared tomorrow, payouts would still be correct. What you gain is a rule that a stranger can inspect and re-run without reading Solidity or trusting us.
 
 **How it works at payout.** Each link carries two payout tables fixed at creation: a **Default** table (must pay exactly 100%) and a **Rule Candidate** table. At claim, the contract asks the circuit for a verdict. A pass selects the Rule table. Anything else (a fail, a revert, garbage, gas exhaustion, a failed pin check) selects the Default table. The circuit can only choose between the two stored tables. It can never invent a recipient or an amount, and a claim can never freeze.
 
-**Limits of this design.** Split3 is deliberately the smallest rule that could be taped out. Richer circuits (amount thresholds, payer conditions) are future work and need a new deployment, since the circuit identity is immutable. See [Why a circuit](#why-a-circuit).
+**Limits of this design.** Split3 is deliberately the smallest rule that could be taped out; the pin check, every failure path and the tape-out record are under [Why a circuit](#why-a-circuit).
 
 # Technical detail
 
 ## Contracts and networks
+
+Full deployment history — superseded builds, how the three Pagos got here, and every earlier testnet run — is in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md).
 
 **Mainnet (X Layer, chain 196), live**
 
@@ -174,22 +185,11 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 | Processor + circuit | `0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4` hosting **Split3 as circuit id 1**; served netlist byte-identical to `contracts-evm/script/split3-netlist.hex`; shell codehash `0x8c799a18…db545`. Created 2026-11-20; every Pago since is pinned to it |
 | Beacon → implementation | `0xf70d1ed4f62CF3780157B0b421b7E2F45bD0991C` → `0x977f217887E085D298Cb3819cDAD5A0ee35F29B2` |
 
-**Superseded mainnet builds (kept for the record)**
-
-- `0x2fC4180db7318F4364F6FC559A25359c9F537D3e`: deployed 2026-11-25 (tx `0x37683583…98fe7`, block 76,820,955, codehash `0x684a360f…d598ed`), verified on OKLink. Selector-fixed but settles through the third-party-submittable `transferWithAuthorization`, so it predates the front-run fix. Its live gasless payment evidence stays attached to it.
-- `0xd63Ae612Cf9Acb9Ac8F7801eF68E8e71068E492c`: deployed 2026-11-20 (block 76,435,642, codehash `0x175bafd0c7ac2d363bedbde2ac17ee8b12d4cd3e565028588f7aa95050f0305d`). **Carries the gasless selector bug; do not use.** No link was ever created on it: `getLinksByCreator` is empty for the payee `0x7FCe520D881454EA234d371E1256B75843609b62`, payer `0x6256B90E4f36ee9e7A16cd29E7705dbdc539ec7b` and deployer `0x3f1004AAeD662227d535D794dA679110111a2FC4`, and a full-range event scan from its deployment to block 76,842,620 found no `LinkCreated`.
-
-**How the three Pagos got here.** On 2026-11-20 the full Tier-2 chain ran live on mainnet (processor created, Split3 taped out as circuit 1, first Pago deployed against it). A mainnet-fork rehearsal later caught the gasless selector bug, which a mock token had hidden. The fix landed 2026-11-24 and was deployed 2026-11-25 against the same processor and circuit. Then the signature front-run was found and fixed, and the current build was deployed 2026-11-28, again pinned to the same processor and circuit.
-
-Every address and hash was read back from the chain: see [`docs/FRONTEND-HANDOFF.md` §9](docs/FRONTEND-HANDOFF.md), the Tier-2 receipts in `docs/tier2-mainnet-*.json` (full run in `docs/tier2-mainnet-run.log`), and [`docs/RESEARCH.md`](docs/RESEARCH.md) §17, §19, §21.
-
 **Testnet (chain 1952)**, redeployed 2026-11-28 from the receive-fix source and exercised end to end ([RESEARCH §26](docs/RESEARCH.md)):
 
 - Pago `0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c`, pinned with `PAGO_PROCESSOR_CODEHASH=0x250c2eab…108b`
 - pUSD **(MOCK)** `0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed`, processor stand-in **(EVM, not hardware)** `0xDEe9cA1a79878A70e0aBAE2180bd898D7384Ea09`, mock circuit beacon **(MOCK)** `0xd712BBA75788813a32ccb7086D01c00C33281797`
 - The testnet pin reference is the MOCK stand-in; mainnet uses the recorded TapeOut references. The page never says a bare "pinned".
-- **Leg A (receive path):** create `0xef3429fc…` → pay `0xbf9b7400…` → `0x4c3563e0…` → claim `0x68f71395…`. **Leg B (ordinary path):** create `0xf80786d6…`, pay `0xc3d54d47…`, claim `0xe002be56…`. Payer deltas sum to **0**. `evaluatorPinned()` true, feeBps 50, feeAccount `0x3f1004AA…2FC4`.
-- Earlier runs: `0xa65118a1…` (links `pago-261125-020108-a` / `-b`) is the **selector post-fix proof** (rule-6 claim paid from the rule table, the other leg from the default; payee +1,492,500, payer −1,492,500, contract kept 0). `0xA4AA0B19…17bfF` is the **failure-path proof** (both claims fell to the default split). `0x36d212b8…` is history only: both sides shared the old `uint64` shape and only agreed with each other.
 
 ## How the beacon address is bound
 
@@ -197,15 +197,15 @@ Every address and hash was read back from the chain: see [`docs/FRONTEND-HANDOFF
 
 What *is* verified on-chain on every read: leg 1, the processor's `extcodehash` equals the recorded shell hash; leg 2, the configured beacon still reports the stored implementation address, whose code still hashes to the recorded implementation hash. `claim` re-runs both in the paying transaction.
 
-Verify it yourself on X Layer mainnet:
+Verify it yourself on X Layer mainnet (every value below was re-read live while rewriting this README):
 
-1. `cast code 0x9de448A1CE9537d24199B3b5355239d73aA6F591 --rpc-url https://rpc.xlayer.tech`: processor #340, a 295-byte beacon-proxy shell.
-2. `cast keccak $(cast code 0x9de448A1CE9537d24199B3b5355239d73aA6F591 --rpc-url https://rpc.xlayer.tech)` → `0x57aa306f…17d5`, the recorded shell hash. The `PUSH32` literal and the EIP-1967 beacon slot inside both read `0xf70d1ed4…bd0991c`.
+1. `cast code 0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4 --rpc-url https://rpc.xlayer.tech` — the processor this Pago pins: a 295-byte beacon-proxy shell.
+2. `cast keccak $(cast code 0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4 --rpc-url https://rpc.xlayer.tech)` → `0x8c799a18cd8e0d5f5f3c0cec4fbc145e2daf79f70c2b131c09d0f380921db545`, and `cast call 0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0 "expectedProcessorCodehash()(bytes32)" --rpc-url https://rpc.xlayer.tech` must return that same value — that equality is leg 1. Inside the shell, exactly one `PUSH32` carries the beacon address `0xf70d1ed4f62CF3780157B0b421b7E2F45bD0991C`, and `cast storage 0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4 0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50 --rpc-url https://rpc.xlayer.tech` (the EIP-1967 beacon slot) reads the same address.
 3. `cast call 0xf70d1ed4f62CF3780157B0b421b7E2F45bD0991C "implementation()(address)" --rpc-url https://rpc.xlayer.tech` → `0x977f217887E085D298Cb3819cDAD5A0ee35F29B2`.
-4. `cast keccak $(cast code 0x977f217887E085D298Cb3819cDAD5A0ee35F29B2 --rpc-url https://rpc.xlayer.tech)` → `0x7a15c353…1b30`, the recorded implementation hash.
-5. `cast call 0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0 "circuitBeacon()(address)" --rpc-url https://rpc.xlayer.tech` must return `0xf70d1ed4f62CF3780157B0b421b7E2F45bD0991C`, the address found inside the shell in steps 1–2. (The superseded `0x2fC4180d…7D3e` returns the same.)
+4. `cast keccak $(cast code 0x977f217887E085D298Cb3819cDAD5A0ee35F29B2 --rpc-url https://rpc.xlayer.tech)` → `0x7a15c353205e5245f40f5f5524542a982a4bb3b9a28476e4f10845163f941b30`, and `cast call 0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0 "expectedImplementationCodehash()(bytes32)" --rpc-url https://rpc.xlayer.tech` must return that same value — leg 2's stored reference.
+5. `cast call 0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0 "circuitBeacon()(address)" --rpc-url https://rpc.xlayer.tech` must return `0xf70d1ed4f62CF3780157B0b421b7E2F45bD0991C` — the address found inside the shell in step 2, so the configured beacon and the shell's hard-bound one agree. (The superseded `0x2fC4180d…7D3e` returns the same.)
 
-Disassembly and recorded values: [`docs/RESEARCH.md` §18](docs/RESEARCH.md). `ForkPin.t.sol` runs these references against a local fork of chain 196.
+**What the disassembly example was.** [`docs/RESEARCH.md` §18](docs/RESEARCH.md) disassembled official CPU #340 (`0x9de448A1CE9537d24199B3b5355239d73aA6F591`, shell hash `0x57aa306f…17d5`) because it was written before any Pago existed. The processor in step 1 is our own, built in the same shape: the two shell bytecodes are identical except the 32-byte IPFS metadata digest (re-checked live while rewriting this README), which is why ours carries its own shell hash `0x8c799a18…`. `ForkPin.t.sol` runs these references against a local fork of chain 196.
 
 ## Payer paths and gasless payments
 
@@ -259,7 +259,7 @@ A three-way split is a rule: *the three shares must add up to 100%*. Normally th
 - **Verified exhaustively:** all 2^15 = 32,768 input vectors are run through the TAP-02 reference evaluator in `test/Split3.t.sol` and must agree with `Split3.holds(a, b, c)`, a plain `a + b + c == 20`. Two independent implementations agree on every possible input, and anyone can re-run it with `forge test`.
 - **Taped out and callable:** anyone can call `eval()` on X Layer and get the verdict computed by the chain, and read the netlist and count the gates. No oracle, no privileged reader, no admin who can relax the rule without visibly different code.
 
-**Why this rule.** It is deliberately the smallest rule that could be taped out. A rule earns input bits only if it (1) decides money, (2) stays fully enumerable so the exhaustive proof holds, and (3) does not re-check what the contract already enforces elsewhere (deadlines, credited amount, fixed fields). Richer rules are future work, since `circuitId`, beacon, implementation and both codehash references are immutable constructor inputs and a new netlist means a new deployment.
+**Why this rule.** It is deliberately the smallest rule that could be taped out — a minimal, exhaustively verified proof of the pattern (a live case where a verdict changed who got paid, with its caveats, is under [Innovation](#innovation-a-payout-rule-anyone-can-verify-on-chain)). A rule earns input bits only if it (1) decides money, (2) stays fully enumerable so the exhaustive proof holds, and (3) does not re-check what the contract already enforces elsewhere (deadlines, credited amount, fixed fields). Richer rules are future work, since `circuitId`, beacon, implementation and both codehash references are immutable constructor inputs and a new netlist means a new deployment.
 
 **How Pago calls it.** Every link carries two split tables fixed at creation: a *default* (must pay exactly 100%, no setter) and a *rule* candidate. At `claim`, the contract derives the inputs from its own state and makes a strict, gas-limited `staticcall`. The single output bit only **selects** between the two stored tables; a rule can never invent a split, recipient or amount.
 
@@ -323,7 +323,7 @@ forge test
 - `Split3Test`: the exhaustive circuit check; plus the TAP-02 reference evaluator's own suite
 - Fork suites prove the Tier-2 and Phase-0 claims against real X Layer mainnet state
 
-**150+ tests, 0 failed** (run 2026-11-24; record in [RESEARCH §17](docs/RESEARCH.md)). The local suites need no network.
+**150+ tests, 0 failed** (final source run 2026-11-28: whole `forge test` 165/165 including the fork suites; record in [RESEARCH §26.1](docs/RESEARCH.md) and §17). The local suites need no network.
 
 Frontend and browser tests:
 
@@ -422,6 +422,8 @@ Keys belong in `.env`, never in the repository.
 ## References
 
 - [`docs/RESEARCH.md`](docs/RESEARCH.md): the build record (§16 page, §17 contract rule-by-rule, §18 pin investigation, §19 Tier-2 on a live mainnet fork, §21 current-build deploy receipt, §22 and §27 gasless settlements, §26 front-run-fix deploy)
+- [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md): every Pago deployment, superseded builds and earlier testnet runs
+- [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md): the two bugs found after launch, with failing tests and selectors
 - [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md): the split-rule interface (rules 1–10) the contract implements
 - [`docs/FRONTEND-HANDOFF.md`](docs/FRONTEND-HANDOFF.md): selectors, struct layout, wording rules, verified read-backs
 - [EIP-3009](https://eips.ethereum.org/EIPS/eip-3009) (`transferWithAuthorization`, `receiveWithAuthorization`) · [EIP-1967](https://eips.ethereum.org/EIPS/eip-1967)

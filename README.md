@@ -8,7 +8,7 @@
 
 **Who it's for.** Freelancers, developers, designers and small agencies in emerging markets (starting with Nigeria) who invoice foreign clients and already receive, or can receive, stablecoins — and their foreign clients, who should be able to pay without learning crypto.
 
-**Try it:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) — mainnet: append `?chainId=196`; the default view is testnet, labelled `MOCK` everywhere. **Demo video (≤3 min):** [ADD DEMO VIDEO LINK HERE]
+**Try it:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) — mainnet: append `?chainId=196`; the default view is testnet, labelled `MOCK` everywhere. **Demo video (2:41):** [youtu.be/fVROnTbm_CA](https://youtu.be/fVROnTbm_CA)
 
 **Open a real, settled invoice:** [`pago-261129-demo01` on X Layer mainnet](https://pago-nu.vercel.app/xlayer.html?chainId=196#pay/pago-261129-demo01) — 0.1 USD₮0, paid gasless by a payer holding zero OKB, claimed, with the receipt rendered from the claim transaction's own events.
 
@@ -137,7 +137,7 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 | Innovation | [A payout rule anyone can verify on-chain](#innovation-a-payout-rule-anyone-can-verify-on-chain); gasless payment with a front-run fix ([below](#security-fixes-found-after-launch)) |
 | Ecosystem integration | Own TapeOut processor on mainnet, Split3 taped out as circuit 1, live two-leg `evaluatorPinned()` check, X Layer, USD₮0 and USDG ([Why a circuit](#why-a-circuit)) |
 | Product readiness and UX | Live mainnet app, full create → share → pay → claim → receipt journey, gasless option, 150+ tests, browser e2e ([Tests](#tests)) |
-| Demo video | See *Try it* at the top of this README |
+| Demo video | [youtu.be/fVROnTbm_CA](https://youtu.be/fVROnTbm_CA) (2:41) — also at the top of this README |
 
 ---
 

@@ -22,6 +22,11 @@ Honesty rules (they apply to the video exactly as they apply to the README):
 | Wallet take (create → gasless sign → submit → claim) | Game Bar, your browser | **yours — runbook below** |
 | Voiceover | script in this file | your voice, or free TTS |
 
+**Published:** the final cut is live (unlisted) at
+**https://youtu.be/fVROnTbm_CA** — *Pago — one URL to get paid in stablecoins
+on X Layer* (2:41). Linked from `README.md`'s *Try it* line and the judges
+map; also the video to attach to the Google Form below.
+
 Re-record anything with `node record-demo.mjs --only <name>` (from `e2e/`).
 Clips that waited on the chain carry a `.marker.json` (`evidenceSec`) —
 the edit cuts to that point so dead air never reaches the judges. The

@@ -73,6 +73,53 @@ Every option makes one side learn the other side's world.
 | **Their foreign clients** (payer) | Fear of sending money to a stranger; crypto friction | Terms shown in plain words and locked by a hash the payer consents to; a gasless option removes the gas step |
 | **Small teams and agencies** | Splitting one payment between collaborators | Two payout tables fixed at creation, for example a 60/40 split, with a safe default |
 
+## Cost and market context
+
+**What a payment costs, next to a wire.** Pago's fee is a flat 0.5%. The wire column uses the $25–45 estimate from [the problem](#the-problem) above; your bank's fee will vary.
+
+| Invoice | Pago fee (0.5%) | Typical wire fee | Cheaper |
+|---|---|---|---|
+| $50 | $0.25 | $25–45 | Pago |
+| $100 | $0.50 | $25–45 | Pago |
+| $400 | $2.00 | $25–45 | Pago |
+| $1,000 | $5.00 | $25–45 | Pago |
+| $3,000 | $15.00 | $25–45 | Pago |
+| $5,000 | $25.00 | $25–45 | even with a $25 wire |
+| $9,000 | $45.00 | $25–45 | even with a $45 wire |
+
+So Pago is built for invoices from roughly $50 to $3,000. Above about $5,000, a flat-fee wire can be cheaper on the sending side, and we do not claim otherwise. The table leaves out two things: network gas (about $0.002 per payment in the mainnet proofs above) and the cost of converting stablecoins to local currency, which depends on the platform you use (see the [off-ramp guide](#getting-your-money-home-off-ramp-guide)).
+
+**Why the market is plausible.** An IMF note from June 2026, [Stablecoins in Nigeria: A Growing Cross-Border Channel](https://imf.org/en/news/articles/2026/06/16/stablecoins-in-nigeria), reports that:
+
+- Nigeria accounts for roughly 60% of stablecoin inflows into sub-Saharan Africa since 2019;
+- Nigeria ranked second globally on Chainalysis's 2024 Global Crypto Adoption Index (and sixth in 2025);
+- the average cost of sending $200 to sub-Saharan Africa is still around 9% of the amount, against a global average of about 6% (World Bank figures cited by the IMF).
+
+The IMF page does not give a stand-alone stablecoin total for Nigeria; its $59 billion figure covers crypto-asset inflows in general, so we do not use it as a stablecoin number. These figures show that Nigerians already use stablecoins for cross-border money. They do not show that anyone wants Pago specifically; see the next section.
+
+## Business reality and demand
+
+**Revenue, honestly.** At a 0.5% fee, earning $1,000 a month in fees takes about $200,000 of monthly payment volume. A first milestone of 100 invoices at an average of $300 is $30,000 of volume and $150 of fees. That is a small number, and we state it plainly: the fee is only worth building a business on if volume grows, which is why merchant embeds and more circuits are on the [roadmap](#future-work).
+
+**Demand evidence, as of 2026-11-29.** No external user has yet paid through Pago with their own money. The mainnet payments in this README were made by the author to prove the contract and the gasless path work. They show the product functions; they are not demand, and we do not count them as demand.
+
+We will report two numbers separately, and never blend them:
+
+| Group | What it shows |
+|---|---|
+| **Funded testers:** people given a small amount of OKB and USD₮0 to try the flow | Whether a first-time user can finish create → share → pay → release without help, and where they stall (usability) |
+| **Unfunded users:** freelancers and clients who use Pago with their own money on a real invoice | Whether anyone wants this (demand) |
+
+Anyone can check the counts themselves: links and payers are public in the contract's `LinkCreated` and `LinkClaimed` events, and funding transfers to testers are visible on-chain too.
+
+**How we plan to reach the first 10 users.**
+
+- **Who:** freelance designers, developers and writers in Nigeria who invoice clients abroad in dollars and can already hold stablecoins.
+- **Where:** Nigerian developer and freelancer communities (WhatsApp, Telegram, X, local meetups) and direct contacts in Port Harcourt.
+- **The ask:** send one real invoice through Pago, of any size, to a client who agrees to try it. A $5 invoice counts.
+- **Why they would switch:** a fee of $2 on a $400 invoice instead of a $25–45 wire fee, no account for either side, and settlement in seconds.
+- **What success looks like:** the first invoice paid by someone other than the author, then 10 distinct payees who send a second invoice unprompted.
+
 ## Getting your money home (off-ramp guide)
 
 Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another local currency):
@@ -98,7 +145,7 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 
 | Criterion | Where to look |
 |---|---|
-| User value and commercial potential | [The problem](#the-problem), [off-ramp guide](#getting-your-money-home-off-ramp-guide), 0.5% fee model above |
+| User value and commercial potential | [The problem](#the-problem), [cost and market context](#cost-and-market-context), [business reality and demand](#business-reality-and-demand), [off-ramp guide](#getting-your-money-home-off-ramp-guide) |
 | Innovation | [A payout rule anyone can verify on-chain](#innovation-a-payout-rule-anyone-can-verify-on-chain); gasless payment with a front-run fix ([below](#security-fixes-found-after-launch)) |
 | Ecosystem integration | Own TapeOut processor on mainnet, Split3 taped out as circuit 1, live two-leg `evaluatorPinned()` check, X Layer, USD₮0 and USDG ([Why a circuit](#why-a-circuit)) |
 | Product readiness and UX | Live mainnet app, full create → share → pay → claim → receipt journey, gasless option, 150+ tests, browser e2e ([Tests](#tests)) |

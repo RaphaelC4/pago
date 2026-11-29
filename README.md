@@ -2,7 +2,7 @@
 
 **Send someone a link. Get paid in stablecoins. No account, no custody, nothing to freeze.**
 
-*Pago is a gasless invoice link where the payout rule is published as a 104-gate TapeOut circuit that anyone can read and run on X Layer, and where any failure falls back to a safe default instead of freezing your money.*
+*Pago is an invoice link on X Layer where the client can pay with a free signature, the contract pays you exactly as fixed at creation, and the split rule is published as a 104-gate TapeOut circuit that anyone can read and re-run.*
 
 | | |
 |---|---|
@@ -41,7 +41,9 @@ Pago turns an invoice into a URL.
 
 **Business model:** a flat 0.5% fee per paid link, enforced on-chain and immutable, paid to a fixed fee account. No subscriptions, no custody float.
 
-**Why not the alternatives:** bank wires and PayPal need accounts and take days. Pago needs no account, settles in seconds, and anyone can verify the payout rules on-chain.
+**Why not the alternatives:** bank wires and PayPal need accounts and take days. Hosted payment-link tools, card or crypto, typically put an account, a custodian or an admin key between you and the money. Pago is a contract with no admin and no account: it settles in seconds, and anyone can verify the payout rules on-chain.
+
+**Who pays whom first:** the client pays first, and the money sits in the contract (not with Pago) until anyone presses *Release*. Then the contract pays the freelancer minus the 0.5% fee. The freelancer pays only the small gas cost of creating the link and, on the gasless path, of submitting the client's signature (about $0.002 in the mainnet proof). The client pays no gas on the gasless path.
 
 ## The story: who Pago is for
 
@@ -97,27 +99,29 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 | Criterion | Where to look |
 |---|---|
 | User value and commercial potential | [The problem](#the-problem), [off-ramp guide](#getting-your-money-home-off-ramp-guide), 0.5% fee model above |
-| Innovation | [Moving trust from code to a circuit](#innovation-moving-trust-from-code-to-a-circuit); gasless payment with a front-run fix ([below](#the-signature-front-run-and-its-fix)) |
+| Innovation | [A payout rule anyone can verify on-chain](#innovation-a-payout-rule-anyone-can-verify-on-chain); gasless payment with a front-run fix ([below](#security-fixes-found-after-launch)) |
 | Ecosystem integration | Own TapeOut processor on mainnet, Split3 taped out as circuit 1, live two-leg `evaluatorPinned()` check, X Layer, USD₮0 and USDG ([Why a circuit](#why-a-circuit)) |
 | Product readiness and UX | Live mainnet app, full create → share → pay → claim → receipt journey, gasless option, 150+ tests, browser e2e ([Tests](#tests)) |
 | Demo video | See the table at the top |
 
 ---
 
-## Innovation: moving trust from code to a circuit
+## Innovation: a payout rule anyone can verify on-chain
 
 **The usual way:** a payment app tells you it splits money correctly, and you trust that its contract code says what you think it says.
 
-**Pago's way:** the payout rule is published as hardware. The rule *"the three shares must add up to 100%"* is a **104-NAND-gate TapeOut circuit (Split3)** on X Layer mainnet.
+**Pago's way:** the payout rule is published as hardware, so you can check it instead of trusting it. The rule *"the three shares must add up to 100%"* is a **104-NAND-gate TapeOut circuit (Split3)** on X Layer mainnet.
 
 - **Readable:** anyone can read the netlist and count the gates.
 - **Runnable:** anyone can call `eval()` on X Layer and get the verdict computed by the chain.
-- **Proven:** all 32,768 possible inputs are checked against plain arithmetic in the test suite, and anyone can re-run that with `forge test`.
+- **Provable from your browser:** the page replays all 32,768 possible inputs against the live processor and reports how many match (see [Prove it yourself](#prove-it-yourself)).
 - **Pinned:** the contract re-checks on every claim that the processor and circuit are still the recorded TapeOut code.
+
+**What the circuit is for, and what it is not.** The circuit makes the split rule *publicly verifiable on-chain*. It is **not** what keeps your money safe. Safety comes from the contract: the payout can only go to the recipients fixed at creation, the contract re-checks the 100% sum itself, and any circuit problem falls back to the default table. If the circuit disappeared tomorrow, payouts would still be correct. What you gain is a rule that a stranger can inspect and re-run without reading Solidity or trusting us.
 
 **How it works at payout.** Each link carries two payout tables fixed at creation: a **Default** table (must pay exactly 100%) and a **Rule Candidate** table. At claim, the contract asks the circuit for a verdict. A pass selects the Rule table. Anything else (a fail, a revert, garbage, gas exhaustion, a failed pin check) selects the Default table. The circuit can only choose between the two stored tables. It can never invent a recipient or an amount, and a claim can never freeze.
 
-**What we do not claim.** Split3 is deliberately the smallest rule that could be taped out, and the contract still enforces the 100% sum itself, so the circuit is a published second check, not the only one. Richer circuits (amount thresholds, payer conditions) are future work and need a new deployment, since the circuit identity is immutable. See [Why a circuit](#why-a-circuit).
+**Limits of this design.** Split3 is deliberately the smallest rule that could be taped out. Richer circuits (amount thresholds, payer conditions) are future work and need a new deployment, since the circuit identity is immutable. See [Why a circuit](#why-a-circuit).
 
 # Technical detail
 
@@ -203,66 +207,18 @@ Disassembly and recorded values: [`docs/RESEARCH.md` §18](docs/RESEARCH.md). `F
 
 **If something fails, nothing is lost.** The signature is off-chain data. A refused or reverted submission moves no tokens and leaves the link as it was; the submitter loses at most that transaction's gas. The page keeps the draft until a successful payment, *Discard signature*, or a switch of account or link. If signing fails, fall back to `approve` + `pay`: same contract, same fee, same result.
 
-## The gasless selector bug and its fix
+## Security fixes found after launch
 
-The build deployed 2026-11-20 declared the EIP-3009 window arguments as `uint64` (selector `0xd8fde8d5`). Real USD₮0 and USDG use `uint256` (selector `0xcf092995`), so the token hop of every gasless payment reverted (USDG, a diamond, returned `FacetNotFound`, which is how it was caught). The ordinary `pay()` path was never affected.
+Two bugs in Pago's own code were found by tests and fixed before the current build went live. Neither affected a user's funds on mainnet.
 
-**The fix is two type keywords** in `IEIP3009`. `payWithAuthorization` (`0x69c1372a`) and `createLink` (`0x6c5b7a11`) keep their selectors, the size stays 15,327 bytes, and the frontend ABI needed no edit.
+- **Gasless selector bug (fixed 2026-11-25).** The first build asked the tokens for the wrong EIP-3009 function shape (`uint64` instead of `uint256`), so every gasless payment would have reverted. A mock token had hidden it; a mainnet-fork test caught it. No link was ever created on that build.
+- **Signature front-run (fixed 2026-11-28).** Someone watching a payer's gasless signature could have submitted it to the token directly, trapping the payer's tokens in the contract. Settling through `receiveWithAuthorization` (only Pago, the recipient, can submit it) closes this, and a mainnet-fork suite proves the attack fails against the real USD₮0 and USDG.
 
-**Proven on a mainnet fork, not a mock.** `contracts-evm/test/PagoGaslessFork.t.sol` deploys a fresh Pago onto a fork of chain 196 and signs real EIP-3009 authorizations with `vm.sign`. **10/10 passing:** a full settle against live USD₮0 and against live USDG (payer debited exactly, escrowed, `LinkClaimed(key, 995_000, 5_000, false)`, payee 995,000, fee 5,000, escrow back to 0), a direct call showing USDG lacks the old selector, replay / expired / wrong-signer / wrong-nonce / underpayment rejections, and the two third-party-spend proofs below. USDG's `DOMAIN_SEPARATOR` is `0x415f0706e345fcaf25d5be24c4fd7830d0054fc5742c51a0db9319c759bd3743`.
-
-**Deployment steps, all done:**
-
-1. ✅ interface fixed in `contracts-evm/src/Pago.sol`
-2. ✅ mock token pinned to the real USD₮0 shape in all three places
-3. ✅ fork test passing against live USD₮0
-4. ✅ record written
-5. ✅ full suite, smoke and testnet green
-6. ✅ testnet redeploy and exercise of both payer paths
-7. ✅ read-only mainnet preparation (fork rehearsal passed, ~$0.01, predicted codehash `0x684a360f…d598ed`)
-8. ✅ mainnet redeploy at `0x2fC4180db7318F4364F6FC559A25359c9F537D3e` (tx `0x37683583…98fe7`, block 76,820,955, ≈ $0.006)
-9. ✅ live 0.1 USD₮0 gasless demo (txs `0x9e38d977…f755a`, `0x0cb7a79a…11f6`, `0x8eb3a165…0d45`)
-10. ✅ OKLink source verification for `0x2fC4180d…7D3e`; inputs in `contracts-evm/verify-oklink/` (`Pago.*`)
-11. ✅ front-run fix deployed as `0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0` (tx `0x80b8b631…5db1`, block 77,067,066, codehash `0x200025ee…f9c5` equal to the prediction), source verified with `verify-oklink/Pago-receive.*`, frontend redeployed against it ([RESEARCH §26](docs/RESEARCH.md))
-12. ✅ live 0.1 USD₮0 gasless demo on the front-run-fix contract (txs `0xbfb33c65…11a3`, `0xff17555c…97b3`, `0x275f6dd9…47ec`, 2026-11-29, [§27](docs/RESEARCH.md))
-
-## The signature front-run and its fix
-
-**The vulnerability.** Before the fix, Pago settled through `transferWithAuthorization`, which both tokens let **any account** submit. An observer of the payer's signature could send it straight to the token ahead of Pago:
-
-1. tokens move payer → Pago (the signature names Pago as recipient),
-2. but `payWithAuthorization` never ran, so the link is not credited,
-3. and the nonce is burned, so the honest submission reverts.
-
-The payer is debited, the link never becomes `Paid`, and there is no rescue function. On cancelled or expired links it still drained the payer, since the token knows nothing of link status. *"A failed payment costs only gas" was false in exactly this scenario.*
-
-**Found by a failing test first.** `contracts-evm/test/PagoFrontRun.t.sol` signs like the payer, lets an attacker call the token directly, then lets the relayer settle, in all three link states (open, cancelled, expired). Red before the fix:
-
-```
-attacker's direct call to transferWithAuthorization: true  <- signature stolen
-relayer settlement through Pago:                     false <- nonce burned
-payer balance before / after:                        1000000 0
-tokens held by Pago:                                 1000000 <- trapped
-claim: reverts "link is not paid"
-```
-
-**The fix: settle through `receiveWithAuthorization`.** Both tokens implement it and require `msg.sender == to`, so only the recipient (Pago) can submit it. Submitted as a direct receive, it is refused (caller is not the recipient). Submitted as a transfer with the same bytes, it is refused (different typehash, so the recovered signer is not the payer).
-
-Selectors, each from `cast sig`: `receiveWithAuthorization(address,address,uint256,uint256,uint256,bytes32,bytes)` = **`0x88b7ab63`** · transfer form = **`0xcf092995`** · old `uint64` form = **`0xd8fde8d5`** (absent on both tokens) · `payWithAuthorization` = **`0x69c1372a`** (unchanged).
-
-The change touches `IEIP3009` and one call site in `Pago.sol`, the mock (with a selector pin so it can never drift again), and the frontend encoder (`frontend/gasless.js` now signs `ReceiveWithAuthorization`). `gasless.test.mjs` still replays the settled mainnet calldata byte for byte: only the typed-data struct the wallet signs changed.
-
-**Proven against the genuine tokens** (`PagoGaslessFork.t.sol`, fork of chain 196, 10/10):
-
-| Attempt on the payer's observed signature | USD₮0 | USDG |
-|---|---|---|
-| Attacker submits the receive directly | ❌ `TetherToken: to != msg.sender` | ❌ custom error `0x5454b17d` |
-| Attacker submits the same bytes as a transfer | ❌ `TetherToken: invalid signature` | ❌ `InvalidSignature()` (`0x8baa579f`) |
-| Honest settle through Pago afterwards | ✅ escrows the amount | ✅ escrows the amount |
-
-Neither refused attempt burns the nonce, so the honest settlement still works. Contract and frontend were deployed together on 2026-11-28. A receive-signed authorization sent to the old `0x2fC4180d…7D3e` would revert at the token, which is why the pair was redeployed rather than patched. The ordinary `pay()` path is unaffected either way.
+Full write-up, with the failing test output, selectors and deployment steps: [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md).
 
 ## Why a circuit
+
+*The circuit adds public verifiability, not safety: the contract enforces the 100% sum on its own, so funds are protected with or without Split3.*
 
 A three-way split is a rule: *the three shares must add up to 100%*. Normally that lives in contract code and the reader must trust it. **Split3** (`contracts-evm/src/circuits/Split3.sol`) states the same rule as published hardware instead:
 

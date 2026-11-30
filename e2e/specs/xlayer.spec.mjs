@@ -360,14 +360,14 @@ test.describe("X Layer / Pago page", () => {
   });
 });
 
-/* The bar now carries the site's two section links, and the settled card
- * carries a payout result with addresses in it — both are exactly the sort
- * of thing that fits a desktop and spills sideways on a phone, so the pay
- * page gets its own narrow-viewport check rather than inheriting one. */
+/* The bar carries the site's network pill, and the settled card carries a
+ * payout result with addresses in it — both are exactly the sort of thing
+ * that fits a desktop and spills sideways on a phone, so the pay page gets
+ * its own narrow-viewport check rather than inheriting one. */
 test.describe("X Layer pay page on a small phone", () => {
   test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 
-  test("the header tabs and the settled card fit with no sideways scroll", async ({ page }) => {
+  test("the network pill replaces the header links and the card fits with no sideways scroll", async ({ page }) => {
     const { errors } = await openPago(page, xlPayUrl("pago-e2e-0003-claimed"));
     await expect(page.locator("#payCard .pill")).toHaveText("Claimed", { timeout: 15_000 });
     await expect(page.locator("#claimAmount")).toContainText("0.995", { timeout: 15_000 });
@@ -386,9 +386,19 @@ test.describe("X Layer pay page on a small phone", () => {
     }));
     expect(card.scrollW, "the pay card must not scroll sideways either").toBeLessThanOrEqual(card.clientW + 1);
 
-    /* The tabs stay on the bar at this width and stay reachable by tap. */
-    await expect(page.locator('.header-right [data-tab="create"]')).toBeVisible();
-    await expect(page.locator('.header-right [data-tab="ledger"]')).toBeVisible();
+    /* Below 560px the two section links give way so the network pill can
+       stay on the bar — a phone must be able to reach the selector instead
+       of hand-editing ?chainId=196. Nothing is lost: the mark leads to the
+       site, whose floating tab bar carries all three sections. */
+    await expect(page.locator('.header-right > [data-tab="create"]')).toBeHidden();
+    await expect(page.locator('.header-right > [data-tab="ledger"]')).toBeHidden();
+    await expect(page.locator(".net-pill")).toBeVisible();
+    /* Reachable means tappable: the pill has a real box on screen and the
+       transparent select laid over it has one too. */
+    const pill = await page.locator(".net-pill").boundingBox();
+    const select = await page.locator("#networkSelect").boundingBox();
+    expect(pill && pill.width > 0 && pill.height > 0, "the net pill must have a tappable box").toBeTruthy();
+    expect(select && select.width > 0 && select.height > 0, "the network select must have a tappable box").toBeTruthy();
     expect(errors).toEqual([]);
   });
 });
@@ -414,6 +424,23 @@ test.describe("X Layer site on a small phone", () => {
     await expect(page.locator("#panel-ledger")).toBeVisible();
     await expect(page.locator("#panel-home")).toBeHidden();
     await expect(bar.locator('[data-tab="ledger"]')).toHaveAttribute("aria-current", "page");
+    expect(errors).toEqual([]);
+  });
+
+  /* The landing page hides its two section links below 560px for the same
+     reason the pay page does — so the network pill stays tappable. The
+     floating bar above carries the sections, so nothing is stranded; this
+     pins that a phone can actually open the network menu. */
+  test("the network selector stays reachable while the links step out", async ({ page }) => {
+    const { errors } = await openPago(page);
+    await expect(page).toHaveURL(/pago-onboarding\.html/);
+
+    await expect(page.locator('.header-right > [data-tab="create"]')).toBeHidden();
+    await expect(page.locator('.header-right > [data-tab="ledger"]')).toBeHidden();
+    await expect(page.locator(".net-pill")).toBeVisible();
+    await expect(page.locator("#networkSelect")).toBeVisible();
+    const select = await page.locator("#networkSelect").boundingBox();
+    expect(select && select.width > 0 && select.height > 0, "the network select must have a tappable box").toBeTruthy();
     expect(errors).toEqual([]);
   });
 });

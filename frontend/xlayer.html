@@ -64,11 +64,13 @@
     .header-right{margin-left:auto}
     .header-right .btn{background:#bcff2f;border-color:#bcff2f;color:#0d1204;font-weight:600}
     .lp-appbar{display:flex;align-items:center;gap:.5rem;margin:0;flex:none}
-    /* Phones: only the two links and the wallet circle fit one row, so the
-       network readout steps out here the way it does on the site — the
-       card's amount block and the footer still name the network. */
+    /* Phones: the row fits the mark, the network pill and the wallet — so
+       the two section links give way instead. A phone must be able to
+       change network without hand-editing ?chainId=196; nothing is lost,
+       because the mark leads to the site, whose floating tab bar carries
+       all three sections. */
     @media (max-width:560px){
-      .lp-appbar .net-pill{display:none}
+      .header-right > [data-tab]{display:none}
       .brand-name{display:none}
     }
     /* One pill, one style — the same network readout the site header uses.

@@ -177,13 +177,15 @@ html.splash-on .tabbar{opacity:0}
 .header-right .btn.on{background:#d0ff72;border-color:#d0ff72}
 /* The wallet and network group sits in the header bar now, so it carries no
    margin of its own. One pill carries the whole network readout — dot, label
-   and the selector laid transparently over it — and the pill steps out below
-   560px, where only the two links, the bell and the wallet circle fit. */
+   and the selector laid transparently over it — and below 560px it is the
+   two section links that step out instead: the floating tab bar already
+   carries them, and the pill must stay tappable so a phone can reach
+   mainnet without editing the URL. */
 .lp-appbar{
   display:flex;align-items:center;gap:.5rem;
   margin:0;flex:none;
 }
-@media (max-width:560px){ .lp-appbar .net-pill{display:none} }
+@media (max-width:560px){ .header-right > [data-tab]{display:none} }
 
 /* One pill, one style: status dot + the label xlayer.js paints (it also
    carries "chain unreachable" when the RPC dies) + the select sitting on top

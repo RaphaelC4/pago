@@ -34,6 +34,52 @@
 
 Every route forces one side to learn the other side's world.
 
+### What people actually hit
+
+That table makes claims about other people's products, so here is the grounding: six public posts covering each row, read on 2026-11-30. They are individual accounts, not a survey — we use them because they are specific, dated and clickable, not because they are typical.
+
+**PayPal, holding a finished job:**
+
+> "PayPal Locked My Freelance Payment, Refusing to Release $428.41 – Despite Full Proof of Delivery, FIRA, and Client Confirmation."
+
+[r/paypal, 19 July 2025](https://www.reddit.com/r/paypal/comments/1m3wwrc/paypal_locked_my_freelance_payment_refusing_to/)
+
+**PayPal, holding a completed invoice:**
+
+> "PayPal holds my funds for around $1000 for 180 days."
+
+[r/freelanceWriters, 10 October 2023](https://www.reddit.com/r/freelanceWriters/comments/174rgwz/paypal_holds_my_funds_for_around_1000_for_180_days/)
+
+**A wire that does not arrive:**
+
+> "TD wire transfer still not received after 10 days"
+
+[r/tdbank, 6 July 2026](https://www.reddit.com/r/tdbank/comments/1uonys0/td_wire_transfer_still_not_received_after_10_days/)
+
+**The wrong-network send:**
+
+> "Chose wrong network (BSC) in coin transfer to Coinbase. How to recover coins?"
+
+[r/binance, 31 August 2021](https://www.reddit.com/r/binance/comments/pf2kr8/chose_wrong_network_bsc_in_coin_transfer_to/)
+
+**Nigeria, on receiving at all:**
+
+> "I learnt PayPal is not open to Freelancers based in Nigeria. Is there a way out?"
+
+and the reply it drew:
+
+> "Even if you use a VPN, the account is still at risk. I know about two persons who said theirs was disabled."
+
+[Nairaland, 29–30 January 2025](https://www.nairaland.com/8329648/get-paid-paypal-freelancer-based)
+
+**Nigeria, on what people expect to happen:**
+
+> "When they block him account with $5000 inside he shouldn't come here screaming"
+
+[Nairaland, 30 January 2026](https://www.nairaland.com/8608056/paypal-now-accepting-payments-nigeria)
+
+The Reddit posts are quoted by title — their bodies sit behind Reddit's login wall — while both Nairaland threads were read in full. Availability and fees change: check your own account rather than a forum post.
+
 ## The solution
 
 Pago turns an invoice into a URL.
@@ -68,6 +114,20 @@ Every option makes one side learn the other side's world.
 4. The contract pays out exactly as fixed at creation. Nobody can reroute it, not Pago, not an admin, not a relayer.
 5. Both sides get a receipt (PDF or CSV) built from on-chain events, and Ada takes her stablecoins home with the [off-ramp guide](#getting-your-money-home-off-ramp-guide).
 
+### That exact flow, settled on mainnet
+
+[`pago-261129-demo01`](https://pago-nu.vercel.app/xlayer.html?chainId=196#pay/pago-261129-demo01) is those five steps on X Layer mainnet, 2026-11-29. The amount is a test rather than a real invoice (0.1 USD₮0) and the payer is the author's own wallet, so it proves the flow and not demand:
+
+| Ada's step | What happened on the live contract | Check it |
+|---|---|---|
+| 1. Creates a link in one transaction | `createLink` by the payee `0x7FCe520D…09b62`, block 77,147,734 | [tx `0xbfb33c65…11a3`](https://www.oklink.com/xlayer/tx/0xbfb33c652106f6d222c25c6e82579e84e263cc67b272cbc01354f643f91e11a3) |
+| 2. Her client opens it and reads the terms | the pay card for this link, readable with no wallet at all | [open the invoice](https://pago-nu.vercel.app/xlayer.html?chainId=196#pay/pago-261129-demo01) |
+| 3. He pays with a free signature, no OKB | `payWithAuthorization` relayed for a payer holding **0 OKB**; the payer's cost was exactly 0 | [tx `0xff17555c…97b3`](https://www.oklink.com/xlayer/tx/0xff17555c6d1f8bbb454e72351107864a0d87e009bf12d1e5f6371e19371597b3) |
+| 4. The contract pays out exactly as fixed | `LinkClaimed(payout 99500, fee 500, usedRuleSplit=true)` — the taped-out Split3 rule ran inside the claim | [tx `0x275f6dd9…47ec`](https://www.oklink.com/xlayer/tx/0x275f6dd965a30d61ea9f58c30c9a132cbdcb9d0fc790ba6181cf60a88d8b47ec) |
+| 5. Both sides get a receipt | rendered from that claim transaction's own events | [open the invoice](https://pago-nu.vercel.app/xlayer.html?chainId=196#pay/pago-261129-demo01) |
+
+All three transactions are written up with their receipts in [RESEARCH §27](docs/RESEARCH.md).
+
 **Three kinds of users:**
 
 | Who | Their problem | How Pago solves it |
@@ -77,6 +137,16 @@ Every option makes one side learn the other side's world.
 | **Small teams and agencies** | Splitting one payment between collaborators | Two payout tables fixed at creation, for example a 60/40 split, with a safe default |
 
 ## Cost and market context
+
+**How Pago compares.** The same $400 invoice from [Ada's story](#the-story-who-pago-is-for), seen from the payee's side. Competitor figures are each provider's own published pricing, read on 2026-11-30; the wire line is the $25–45 estimate from [the problem](#the-problem).
+
+| Route | Cost to receive $400 | Time | What can still go wrong |
+|---|---|---|---|
+| **Pago** | **$2.00** (0.5% flat) plus about $0.002 of network gas | seconds | no account and no admin key to freeze — but the contract is not externally audited, so start small |
+| **PayPal**, received internationally | **4.90% + a fixed fee** ≈ $19.60 before the fixed fee; then 3.0% to convert the currency and 2.0% + $1.50 to withdraw to a Nigerian wallet ([PayPal's Nigeria merchant fee page](https://www.paypal.com/ng/business/paypal-business-fees), updated 28 October 2026) | hours to days | account limitations and 180-day holds (posts above) |
+| **Wise** | Wise's own US→Nigeria page prices $1,000 at **$5.77** from a Wise balance and **$12.18** by bank transfer, so **≈$2.31–$4.87** scaled to $400 ([wise.com](https://wise.com/us/send-money/send-money-to-nigeria)) | seconds once the balance is funded; funding it takes longer | both sides need bank rails and share bank details |
+| **Bank wire** | **$25–45** plus any intermediary fees | 3–5 days | delays (post above), bank details handed over |
+| **"Just send me crypto"** | gas only, about $0.002 on X Layer | seconds | the payer must pick a chain and hold gas, and a wrong-network send loses the money (post above) |
 
 **What a payment costs, next to a wire.** Pago's fee is a flat 0.5%. The wire column uses the $25–45 estimate from [the problem](#the-problem) above; your bank's fee will vary.
 
@@ -102,11 +172,46 @@ The IMF page does not give a stand-alone stablecoin total for Nigeria; its $59 b
 
 ## Business reality and demand
 
-**Revenue, honestly.** At a 0.5% fee, earning $1,000 a month in fees takes about $200,000 of monthly payment volume. As an illustration, 100 invoices at an average of $300 would be $30,000 of volume and $150 of fees. That is a small number, and we state it plainly: the fee is only worth building a business on if volume grows, which is why merchant embeds and more circuits are on the [roadmap](#future-work).
+**Revenue, honestly.** A flat 0.5% fee means the fee target sets the volume, and the volume sets the number of invoices:
 
-**Demand evidence, as of 2026-11-29.** This submission has no external users. The mainnet payments in this README were made by the author to prove that the contract and the gasless path work. They show the product functions; they are not demand, and we do not count them as demand.
+| Fees wanted per month | Payment volume needed | …in invoices of $100 | …of $300 | …of $1,000 |
+|---|---|---|---|---|
+| $100 | $20,000 | 200 | 67 | 20 |
+| $500 | $100,000 | 1,000 | 334 | 100 |
+| $1,000 | $200,000 | 2,000 | 667 | 200 |
+| $5,000 | $1,000,000 | 10,000 | 3,334 | 1,000 |
 
-Anyone can check this themselves: every link and payer is public in the contract's `LinkCreated` and `LinkClaimed` events.
+**The third row is the one that matters:** $1,000 a month in fees needs $200,000 of monthly volume, about 667 invoices at $300. That is a small business, and we state it plainly — the fee is only worth building on if volume grows, which is why merchant embeds and more circuits are on the [roadmap](#future-work).
+
+**Demand evidence, as of 2026-11-30.** This submission has no external users. Every link and every payment below was made by the author, to prove that the contract and the gasless path work. They show the product functions; they are not demand, and we do not count them as demand.
+
+Full-range `eth_getLogs` scans of both events on all four deployments, from each contract's deploy block to the block head on 2026-11-30:
+
+| Deployment | Range scanned | `LinkCreated` | `LinkPaid` |
+|---|---|---|---|
+| `0xd63Ae612…68E492c` (mainnet, superseded) | 76,435,642 → 77,224,047 | **0** | **0** |
+| `0x2fC4180d…9F537D3e` (mainnet, superseded) | 76,820,955 → 77,224,047 | **2** | **2** |
+| `0xE0cB4eef…A9eDC0` (mainnet, current) | 77,067,066 → 77,224,047 | **1** | **1** |
+| `0x97266FBc…65E23c` (testnet, current) | 47,409,379 → 47,534,765 | **2** | **2** |
+
+Five things fall out of that table, and each one is checkable:
+
+- **Zero external users.** Every creator is `0x7fce520d…609b62` (the payee) except one predecessor link created from the author's second wallet `0x09502f2f…59c4` during the [documented browser click-through](#payer-paths-and-gasless-payments); every payer is one of `0x6256b90e…39ec7b`, `0xa5f9bf20…99fe7` (the relay submitter for that same click-through) or `0x3f1004AA…2FC4` (the testnet deployer). All five are the author's.
+- **The oldest build was never used.** Its scan needed no topic filter at all: zero logs of any kind came back across 7,811 chunks, so the gasless-selector-buggy contract never took a link or a payment.
+- **Nothing has moved since the current build went live**, except the one demo link below: the predecessor shows no `LinkCreated` after 77,067,066.
+- **Every mainnet amount is exactly 100,000 base units** (0.1 USD₮0 at 6 decimals); both testnet links are 1,000,000 units of pUSD (**MOCK**).
+- **One invoice, three transactions** — see [the mapping above](#that-exact-flow-settled-on-mainnet).
+
+Anyone can reproduce this. X Layer's RPCs cap `eth_getLogs` at 100 blocks, so scan in 100-block chunks with `address` set to the contract and `topics[0]` set to `0x6ea8146c…4853d` (`LinkCreated`) or `0x73bca3a6…9361` (`LinkPaid`) — both are `cast keccak` of the event text in [`contracts-evm/src/Pago.sol`](contracts-evm/src/Pago.sol#L242). One chunk of the live contract:
+
+```sh
+cast logs --from-block 77147700 --to-block 77147760 \
+  --address 0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0 \
+  0x6ea8146c47a9f8f7843d1f1040e5aeb2b57d2e4d5d82dd7cf4106233e0d4853d \
+  --rpc-url https://rpc.xlayer.tech
+```
+
+That returns the one `LinkCreated` in that window, at block 77,147,734.
 
 ## Getting your money home (off-ramp guide)
 

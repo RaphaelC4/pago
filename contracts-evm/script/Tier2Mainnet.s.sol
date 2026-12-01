@@ -45,7 +45,10 @@ interface ITransistorsT {
 
 interface ICircuitsT {
     function TAPEOUT_FEE() external view returns (uint256);
-    function tapeout(bytes calldata, uint256, uint256) external payable returns (uint256);
+    // uint32 is the live selector: tapeout(bytes,uint256,uint256) reverts at
+    // gas estimation (confirmed 2026-12-02 on the circuit-2 run; the tier-2
+    // run log and ForkPin.t.sol both use this form).
+    function tapeout(bytes calldata, uint32, uint32) external payable returns (uint256);
 }
 
 /// X Layer MAINNET (chain 196) Tier 2 tape-out + Pago deployment, in one

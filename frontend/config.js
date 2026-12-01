@@ -219,37 +219,42 @@ export const XLAYER = {
 
   /* Pago's own contracts. `null` = not deployed yet.
      The testnet block below was written from a completed end-to-end run of
-     contracts-evm/script/testnet-exercise.ps1 on chain 1952 (2026-11-28,
-     receive-fix source): create -> pay -> gasless pay -> claim, both legs,
-     with the split verified to the unit (RESEARCH.md §26). Mainnet values
-     are in the block below, read back after the 2026-11-28 deploy. */
+     contracts-evm/script/testnet-exercise.ps1 on chain 1952 (2026-12-01,
+     amount-threshold source): create -> pay -> gasless pay -> claim, both
+     legs, with every unit verified - the $500 leg paid the rule table and
+     the $400 leg the default (RESEARCH.md §26). Mainnet values are in the
+     block below, read back after the 2026-11-28 deploy; mainnet still runs
+     Split3 at circuit 1 and flips to AmountAtLeast only with its own
+     gated deploy. */
   pago: {
     testnet: {
       chainId: 1952,
       rpc: "https://testrpc.xlayer.tech",
       explorer: "https://www.oklink.com/xlayer-test",
 
-      /* Deployed by `forge script script/Deploy.s.sol:Deploy` on 2026-11-28
-         from the receive-fix source, recorded in
+      /* Deployed by `forge script script/Deploy.s.sol:Deploy` on 2026-12-01
+         from the amount-threshold source, recorded in
          contracts-evm/.testnet-deploy.json and read back from chain with
-         `cast code` (oklink is unreachable from this machine, so the explorer
+         `cast` (oklink is unreachable from this machine, so the explorer
          check falls back to direct reads - disclosed in RESEARCH.md §17):
-         Pago has 15,327 bytes of code (0x88b7ab63 receive present,
-         0xcf092995 transfer absent), the token 4,689, the stand-in 2,779,
-         the mock beacon 240.
-         THIS IS THE RECEIVE-FIX BUILD (the gasless leg settles through
-         receiveWithAuthorization; only bug fixes follow - mainnet tier 1
-         deploys this same source). Rule 6 state, read live: evaluatorPinned
-         TRUE - **MOCK-pinned**. The check itself is the real one and
-         re-runs both legs on every call (a view, never a stored bool), but
-         its leg-1 reference is the MOCK stand-in's own codehash
-         (0x250c2eab...8108b), not the recorded TapeOut shell. Required
-         label everywhere: "testnet pin reference is the MOCK stand-in;
-         mainnet uses the recorded TapeOut references." NEVER render a bare
-         "pinned". Both legs passed live in the 2026-11-28 exercise, so the
-         rule table can pay on testnet (RESEARCH.md §26). Superseded copies
-         kept on chain: 0xa65118a1... (the selector-fixed transfer-settling
-         build, pre-front-run-fix), 0xfa47d03b... (same MOCK-pinned config,
+         Pago has 15,417 bytes of code (0x88b7ab63 receiveWithAuthorization
+         present, 0xcf092995 transferWithAuthorization absent - same
+         selector profile as the receive-fix build), the stand-in 2,664, the
+         mock beacon 240. THIS BUILD JUDGES THE AMOUNT, not the shares:
+         circuit id 2 (AmountAtLeast), netlistHash below read back from the
+         processor. Rule 6 state, read live: evaluatorPinned TRUE -
+         **MOCK-pinned**. The check itself is the real one and re-runs both
+         legs on every call (a view, never a stored bool), but its leg-1
+         reference is the MOCK stand-in's own codehash
+         (0xf488a12b...018119 - keccak of its runtime code, matched on
+         chain), not the recorded TapeOut shell. Required label everywhere:
+         "testnet pin reference is the MOCK stand-in; mainnet uses the
+         recorded TapeOut references." NEVER render a bare "pinned". Both
+         legs passed live in the 2026-12-01 exercise, so the rule table
+         paid on testnet (RESEARCH.md §26). Superseded copies kept on
+         chain: 0x97266FBc... (the receive-fix Split3 build, circuit 1),
+         0xa65118a1... (the selector-fixed transfer-settling build,
+         pre-front-run-fix), 0xfa47d03b... (same MOCK-pinned config,
          pre-freeze source), 0xA4AA0B19... (the failure-path proof: leg 1
          checked against the recorded shell, fails, every link capped),
          0x36d212b8... (the pre-fix pair - Pago and mock both carried the
@@ -257,14 +262,23 @@ export const XLAYER = {
          leg settled) and 0x0825e9b9... (fixed source but unpinned: leg 1
          checked against the recorded shell, so every link was capped;
          abandoned after leg A paid). */
-      pago: "0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c",
+      pago: "0x51758C07fCe03F75F767B0AD7d279de2334e8396",
       token: "0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed",
 
       /* The testnet rule-6 supporting cast, all three MOCK / stand-in, never
          hardware: an EVM contract standing in for the TapeOut processor, and
          a mock beacon reporting it. Shown as such on every surface. */
-      processorStandIn: "0xDEe9cA1a79878A70e0aBAE2180bd898D7384Ea09",
-      circuitBeaconMock: "0xd712BBA75788813a32ccb7086D01c00C33281797",
+      processorStandIn: "0x035E3638a05a70CB32FA831be985DdFfb6CD8505",
+      circuitBeaconMock: "0x6E2B1D5734Fc196345E6DD9004b872D3cf3B01BA",
+
+      /* Which circuit this Pago judges (rule 5): AmountAtLeast as circuit
+         id 2 on the stand-in. netlistHash is keccak256 of the netlist the
+         processor serves for id 2, read back from chain after the
+         2026-12-01 deploy - byte-identical to the fixture in
+         frontend/test/fixtures/amountatleast-netlist.hex, which the prover
+         tests hash to this same value. */
+      circuitId: 2,
+      netlistHash: "0x75bb900dfccf1f7ab81531ca661fbb92f54367e27f445a4bbc2facc0cd5afcae",
 
       /* Per-link cap while evaluatorPinned() does not pass, in base units:
          10,000 pUSD at 6 decimals, read back live as
@@ -293,10 +307,9 @@ export const XLAYER = {
       /* Explorer permalinks. The oklink URL pattern was confirmed to open in
          a browser earlier; the addresses still need the explorer comparison
          (oklink is unreachable from the assistant's machine) - see
-         RESEARCH.md §17. All four addresses changed with the 2026-11-28
-         receive-fix redeploy, so these point at this build's Pago and token,
-         not an earlier copy's. */
-      pagoExplorerUrl: "https://www.oklink.com/xlayer-test/address/0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c",
+         RESEARCH.md §17. These point at the 2026-12-01 amount-threshold
+         build's Pago and token, not an earlier copy's. */
+      pagoExplorerUrl: "https://www.oklink.com/xlayer-test/address/0x51758C07fCe03F75F767B0AD7d279de2334e8396",
       tokenExplorerUrl: "https://www.oklink.com/xlayer-test/address/0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed",
 
       /* Both read live after deploy: `feeBps()` answered 50 (0.5%) and the
@@ -372,5 +385,21 @@ export const XLAYER = {
     outputs: 1, // "the shares add up to 100%"
     nands: 104,
     shareStepBps: 500, // each share is counted in 5% steps
+  },
+
+  /* The AmountAtLeast payment rule - the amount-threshold circuit, taped
+     out as circuit id 2 on testnet's stand-in (2026-12-01; netlistHash in
+     the testnet block above) and NOT yet on mainnet: the mainnet card keeps
+     describing Split3 until its own gated deploy flips config.pago and
+     circuitId. The shape below is fixed by the circuit itself and matches
+     contracts-evm/src/circuits/AmountAtLeast.sol. */
+  amountAtLeast: {
+    circuitId: 2,
+    inputs: 10, // credited amount in steps of `step`, LSB-first, ten bits
+    outputs: 1, // "the amount reaches the threshold"
+    nands: 16,
+    step: 1_000_000, // base units per step (6-decimal token: 1 step = 1 unit)
+    thresholdSteps: 500, // AmountAtLeast.THRESHOLD == Pago.AMOUNT_THRESHOLD
+    maxSteps: 1023, // widest value the ten-bit input field carries
   },
 };

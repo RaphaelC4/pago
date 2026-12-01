@@ -3,7 +3,7 @@ pragma solidity 0.8.28;
 
 import {IRuleProcessor} from "./IRuleProcessor.sol";
 
-/// @title Pago - shareable payment links on X Layer, with the split rule taped out.
+/// @title Pago - shareable payment links on X Layer, with the payout rule taped out.
 ///
 /// A Solidity port of the NEAR contract in `contracts/paylink-contract/src/lib.rs`,
 /// extended with the contract rules from the project's master prompt
@@ -25,13 +25,14 @@ import {IRuleProcessor} from "./IRuleProcessor.sol";
 /// What the master prompt adds (rules 1-10, docs/MASTER_PROMPT.md):
 ///
 ///   * **Rule 2 - the processor only ever selects.** At `claim` the contract derives
-///     the rule inputs from its own state (the split shares fixed at creation; the
-///     credited amount drives the payout base; the deadline is enforced against
-///     `block.timestamp` at `pay`), then calls the TapeOut processor with a strict
-///     `staticcall`: gas-limited, exact return length, strict decoding. The decoded
-///     bit selects between the two split tables fixed at creation - the rule table
-///     and the default table. A rule can never invent a split, a recipient or an
-///     amount: every payable leg comes from a table this contract stored.
+///     the rule inputs from its own state (the credited amount, in steps of
+///     `AMOUNT_STEP`, clamped to what the circuit's input field can carry), then
+///     calls the TapeOut processor with a strict `staticcall`: gas-limited, exact
+///     return length, strict decoding. The decoded bit selects between the two
+///     split tables fixed at creation - the rule table and the default table. A
+///     rule can never invent a split, a recipient or an amount: every payable leg
+///     comes from a table this contract stored. The deadline is enforced against
+///     `block.timestamp` at `pay`, where it costs no input bit.
 ///   * **Rule 3 - a link can never freeze.** The default split is fixed at creation
 ///     with no setter. If the processor reverts, returns malformed data, runs out of
 ///     gas or fails a check, `claim` pays the default split. The only ways `claim`
@@ -76,8 +77,9 @@ import {IRuleProcessor} from "./IRuleProcessor.sol";
 ///     fuzz and invariant suites (test/Pago.invariant.t.sol).
 ///
 /// The one structural change from the NEAR build: a link now carries two preset
-/// split tables (default and rule), each three seats in 5% steps - the unit the
-/// Split3 circuit judges. See docs/MASTER_PROMPT.md and docs/RESEARCH.md.
+/// split tables (default and rule), each three seats in 5% steps, and a rule
+/// circuit that chooses between them from the credited amount. See
+/// docs/MASTER_PROMPT.md and docs/RESEARCH.md.
 contract Pago {
     // ── constants ──────────────────────────────────────────────────────────
 
@@ -92,8 +94,9 @@ contract Pago {
     uint256 public constant MAX_LINK_ID_LEN = 64;
     uint256 public constant MIN_LINK_ID_LEN = 4;
 
-    /// Seats in a split table. Three, because the Split3 circuit judges exactly
-    /// three shares; a circuit with a different arity needs a new deployment.
+    /// Seats in a split table. Three, fixed by the payout loop and by both
+    /// split tables. The rule circuit no longer reads them: it judges the
+    /// amount, and the sum of the shares is enforced here instead.
     uint256 public constant SEATS = 3;
 
     /// What the shares of a payable split must add up to: 100% / 5% = 20 steps.
@@ -101,8 +104,25 @@ contract Pago {
     /// test/PagoRule.t.sol.
     uint256 public constant SPLIT_STEPS = 20;
 
-    /// Widest share the circuit's 5-bit fields can hold (0..31 = 0..155%).
+    /// Widest share a split table's 5-bit fields can hold (0..31 = 0..155%).
     uint256 public constant MAX_SHARE = 31;
+
+    /// One amount step, in the invoiced token's base units: 10^6. On the
+    /// six-decimal stablecoins Pago accepts that is exactly 1.00 of the
+    /// currency. This is the same constant AmountAtLeast.STEP; the two are
+    /// asserted equal in test/PagoRule.t.sol.
+    uint256 public constant AMOUNT_STEP = 1e6;
+
+    /// The threshold the rule circuit judges against: the credited amount must
+    /// reach 500 steps. Exposed so the number is readable straight off the
+    /// deployed contract rather than only by decoding a netlist. The same
+    /// constant AmountAtLeast.THRESHOLD; asserted equal in test/PagoRule.t.sol.
+    uint256 public constant AMOUNT_THRESHOLD = 500;
+
+    /// Widest amount the circuit's ten-bit input field can carry, in steps
+    /// (0..1023). `claim` clamps to this before the call; every value at or
+    /// above the threshold passes, so clamping can never change a verdict.
+    uint256 public constant AMOUNT_MAX_STEPS = 1023;
 
     /// Gas ceiling for an `eval` call. The processor is hardware-backed on mainnet
     /// and an EVM stand-in on testnet; either way the call is bounded, so a
@@ -129,8 +149,9 @@ contract Pago {
     /// A zero share means the seat is unused and its recipient must be the zero
     /// address; a non-zero share requires a non-zero recipient. The *default*
     /// table must sum to exactly `SPLIT_STEPS` (it always pays out 100%); the
-    /// *rule* table may sum to anything - that sum is precisely what the circuit
-    /// judges at claim time.
+    /// *rule* table may sum to anything at creation, because `_ruleApplies`
+    /// re-checks the sum at claim and refuses to select a table that does not
+    /// pay out exactly 100%.
     struct Split {
         address[3] recipients;
         uint8[3] shares;
@@ -163,7 +184,7 @@ contract Pago {
         /// Fixed at creation, no setter: the split used when the rule does not
         /// apply (rule 3).
         Split defaultSplit;
-        /// Fixed at creation, no setter: the candidate the circuit judges.
+        /// Fixed at creation, no setter: the table a passing verdict selects.
         Split ruleSplit;
         /// keccak256 of the processor's TAP-02 netlist, read at creation (rule 5).
         bytes32 netlistHash;
@@ -188,7 +209,8 @@ contract Pago {
     /// stays unpinned and capped - the tier-1 shape before a tape-out exists.
     address public immutable processor;
 
-    /// The circuit's id inside `processor` (Split3 is #1 on our processor).
+    /// The circuit's id inside `processor` - the netlist at that id is this
+    /// deployment's rule, read live at `createLink` and hashed onto the link.
     uint256 public immutable circuitId;
 
     /// The exact `extcodehash(processor)` `evaluatorPinned()` compares against
@@ -418,8 +440,10 @@ contract Pago {
         // out every unit on its own - exactly 100%, no seat left inconsistent.
         require(_validDefaultSplit(defaultSplit), "default split must pay exactly 100% in valid seats");
         // Rule 2/6: the rule table is a candidate, so its shares only have to be
-        // representable in the circuit's 5-bit fields (0..31) with honest seats.
-        // Its sum is deliberately NOT checked here - the circuit judges it.
+        // representable in the split table's 5-bit fields (0..31) with honest
+        // seats. Its sum is deliberately NOT checked here - it is checked at
+        // claim, where a table that does not pay out exactly 100% can be stored
+        // but can never be selected.
         require(_validRuleSplit(ruleSplit), "rule split shares must be 0-31 with matching seats");
 
         // Rule 6: while the evaluator is unpinned no link may exceed the cap.
@@ -701,11 +725,12 @@ contract Pago {
     /// (rule 6).
     ///
     /// Runs the processor over vectors whose correct verdict is known from
-    /// Split3's exhaustive proof (every input of the whole 2^15 space is checked
-    /// in test/Split3.t.sol): valid sums must answer 1, invalid sums must answer
-    /// 0. Reverts, malformed returns, gas exhaustion or a wrong answer all make
-    /// this return false. Anyone may call it: it is a view over published
-    /// hardware (or over the labelled testnet stand-in).
+    /// AmountAtLeast's exhaustive proof (every input of the whole 2^10 space is
+    /// checked in test/AmountAtLeast.t.sol): amounts at or above the threshold
+    /// must answer 1, amounts below it must answer 0. Reverts, malformed
+    /// returns, gas exhaustion or a wrong answer all make this return false.
+    /// Anyone may call it: it is a view over published hardware (or over the
+    /// labelled testnet stand-in).
     ///
     /// Rule 6 forbids this check from ever turning the flag on: `evaluatorPinned()`
     /// comes only from the live two-leg `extcodehash` implementation check.
@@ -714,12 +739,12 @@ contract Pago {
     /// writes nothing, and `claim` never trusts it (rule 3's per-call strict
     /// staticcall with default-split fallback stands on its own).
     function changeDetector() public view returns (bool) {
-        // (share1, share2, share3) -> expected single output bit.
-        uint16[6] memory shares = [uint16(10 | (6 << 5) | (4 << 10)), uint16(20), uint16(0), uint16(10 | (8 << 5) | (4 << 10)), uint16(10 | (6 << 5) | (5 << 10)), uint16(31 | (31 << 5) | (31 << 10))];
-        uint8[6] memory expected = [uint8(1), 1, 0, 0, 0, 0];
+        // amount in steps -> expected single output bit.
+        uint16[6] memory steps = [uint16(0), uint16(AMOUNT_THRESHOLD - 1), uint16(AMOUNT_THRESHOLD), uint16(AMOUNT_THRESHOLD + 1), uint16(AMOUNT_MAX_STEPS), uint16(255)];
+        uint8[6] memory expected = [uint8(0), 0, 1, 1, 1, 0];
 
-        for (uint256 i; i < shares.length; ++i) {
-            (bool ok, uint256 bit) = _eval(uint256(shares[i]));
+        for (uint256 i; i < steps.length; ++i) {
+            (bool ok, uint256 bit) = _eval(uint256(steps[i]));
             if (!ok || bit != expected[i]) return false;
         }
         return true;
@@ -772,21 +797,25 @@ contract Pago {
     /// under a gas cap with strict decoding, and let the bit only ever select
     /// between the tables already stored on the link.
     function _ruleApplies(Link storage l) private view returns (bool) {
-        // Inputs: the rule table's three shares, 5 bits each, LSB-first - the
-        // exact packing TAP-02 and Split3 use. The other state the rules name is
-        // enforced where it belongs without consuming input bits Split3 does not
-        // have: the deadline against block.timestamp at `pay`, and the credited
-        // amount as this function's caller derives the payout base from it.
-        uint256 inBits = uint256(l.ruleSplit.shares[0]) | (uint256(l.ruleSplit.shares[1]) << 5) | (uint256(l.ruleSplit.shares[2]) << 10);
+        // Inputs: the credited amount in steps of AMOUNT_STEP, LSB-first, ten
+        // bits wide - the exact packing TAP-02 and AmountAtLeast use. The
+        // amount is what the circuit decides about, and it decides something
+        // this contract does not: there is no threshold anywhere else in Pago,
+        // so nothing here is a re-check. The deadline is still enforced where
+        // it belongs - at `pay`, against block.timestamp - and still costs no
+        // input bit.
+        uint256 steps = l.paidAmount / AMOUNT_STEP;
+        if (steps > AMOUNT_MAX_STEPS) steps = AMOUNT_MAX_STEPS;
 
-        (bool ok, uint256 bit) = _eval(inBits);
+        (bool ok, uint256 bit) = _eval(steps);
         if (!ok || bit == 0) return false;
 
         // Solvency check (rule 3, "fails a check"): even if the evaluator said
         // yes, a table that does not sum to exactly 100% must never be paid -
-        // otherwise a misbehaving evaluator could overdraw the contract. Honest
-        // hardware never makes this branch reachable; the check exists so that
-        // trusting it is not required.
+        // otherwise a misbehaving evaluator could overdraw the contract. This
+        // check used to be redundant with the circuit's own verdict; now that
+        // the circuit judges the amount instead, it is the only thing standing
+        // between a wrong rule table and an overdraw, so it stays.
         uint256 sum = uint256(l.ruleSplit.shares[0]) + uint256(l.ruleSplit.shares[1]) + uint256(l.ruleSplit.shares[2]);
         return sum == SPLIT_STEPS;
     }
@@ -797,7 +826,7 @@ contract Pago {
     /// outside {0,1}, or non-zero padding. Callers treat that as "no verdict"
     /// and fall back to the default split.
     function _eval(uint256 inBits) private view returns (bool ok, uint256 bit) {
-        // Split3 has 15 inputs -> ceil(15/8) = 2 bytes, LSB-first.
+        // AmountAtLeast has 10 inputs -> ceil(10/8) = 2 bytes, LSB-first.
         bytes memory inputs = new bytes(2);
         inputs[0] = bytes1(uint8(inBits));
         inputs[1] = bytes1(uint8(inBits >> 8));
@@ -891,7 +920,7 @@ contract Pago {
             if (s.shares[i] > MAX_SHARE) return false;
             if ((s.recipients[i] == address(0)) != (s.shares[i] == 0)) return false;
         }
-        return true; // the sum is the circuit's verdict, not ours
+        return true; // the sum is judged at claim, in `_ruleApplies`
     }
 
     /// `true` when the description is empty or holds nothing but whitespace.

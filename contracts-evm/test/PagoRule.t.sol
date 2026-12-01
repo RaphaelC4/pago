@@ -4,6 +4,7 @@ pragma solidity 0.8.28;
 import {Test} from "forge-std/Test.sol";
 import {Pago} from "../src/Pago.sol";
 import {Split3} from "../src/circuits/Split3.sol";
+import {AmountAtLeast} from "../src/circuits/AmountAtLeast.sol";
 import {MockBeacon} from "./mocks/MockBeacon.sol";
 import {MockToken} from "./mocks/MockToken.sol";
 import {ProcessorStandIn} from "./mocks/ProcessorStandIn.sol";
@@ -35,6 +36,11 @@ contract PagoRuleTest is Test {
     address internal payer;
 
     uint256 internal constant AMOUNT = 1_000_000; // 1.00 pUSD at 6 decimals
+    /// The rule circuit's threshold in base units: 500 steps of 10^6 is 500.00
+    /// pUSD. `ABOVE` sits exactly on the threshold, `BELOW` a clean 100.00
+    /// under it - the two links the demo pays with.
+    uint256 internal constant ABOVE = 500_000_000; // 500.00 pUSD
+    uint256 internal constant BELOW = 400_000_000; // 400.00 pUSD
 
     function setUp() public {
         token = new MockToken("Mock USD", "mUSD", 6);
@@ -115,7 +121,7 @@ contract PagoRuleTest is Test {
     function test_createLinkStoresTheNetlistHash() public {
         _createWith("net-1", AMOUNT, _defaultAlice(), _ruleValid());
         (, Pago.Link memory l) = pago.getLink("net-1");
-        assertEq(l.netlistHash, keccak256(Split3.netlist()), "the link must record the netlist it was created under");
+        assertEq(l.netlistHash, keccak256(AmountAtLeast.netlist()), "the link must record the netlist it was created under");
     }
 
     function test_createLinkRevertsWhenTheNetlistIsUnreadable() public {
@@ -128,40 +134,65 @@ contract PagoRuleTest is Test {
     // ══ rules 2 & 3: the verdict only selects, and never freezes ════════
 
     function test_claimUsesTheRuleSplitWhenTheHardwareAccepts() public {
-        // Valid rule table: 50/30/20 in 5% steps, exactly what Split3 checks.
-        _createWith("rule-ok", AMOUNT, _defaultAlice(), _split(alice, bob, keeper, 10, 6, 4));
-        _pay("rule-ok", AMOUNT);
+        // 500.00 pUSD is exactly 500 steps, so the circuit answers 1 and the
+        // rule table - 50/30/20 in 5% steps - pays. The table's own sum is
+        // sound (20 steps), so nothing but the amount decided this.
+        _createWith("rule-ok", ABOVE, _defaultAlice(), _split(alice, bob, keeper, 10, 6, 4));
+        _pay("rule-ok", ABOVE);
 
         bytes32 key = pago.linkKeyOf("rule-ok");
         vm.expectEmit(true, true, true, true);
-        emit Pago.LinkClaimed(key, 995_000, 5_000, true);
+        emit Pago.LinkClaimed(key, 497_500_000, 2_500_000, true);
 
         vm.prank(relayer);
         pago.claim("rule-ok");
 
-        // 995,000 post-fee, divided by the rule table's cumulative shares.
-        assertEq(token.balanceOf(alice), 497_500, "seat 1: 50%");
-        assertEq(token.balanceOf(bob), 298_500, "seat 2: 30%");
-        assertEq(token.balanceOf(keeper), 199_000, "seat 3: 20%");
-        assertEq(token.balanceOf(feeAccount), 5_000, "the 0.5% fee");
+        // 497,500,000 post-fee, divided by the rule table's cumulative shares.
+        assertEq(token.balanceOf(alice), 248_750_000, "seat 1: 50%");
+        assertEq(token.balanceOf(bob), 149_250_000, "seat 2: 30%");
+        assertEq(token.balanceOf(keeper), 99_500_000, "seat 3: 20%");
+        assertEq(token.balanceOf(feeAccount), 2_500_000, "the 0.5% fee");
         assertEq(token.balanceOf(address(pago)), 0, "every unit accounted for");
     }
 
     function test_claimFallsBackWhenTheHardwareRejects() public {
-        // Invalid rule table (23 steps): the circuit says 0, so the default
-        // table - fixed at creation - pays instead.
-        _createWith("rule-bad", AMOUNT, _defaultAlice(), _split(alice, bob, keeper, 10, 8, 5));
-        _pay("rule-bad", AMOUNT);
+        // 400.00 pUSD is 100 steps under the threshold, so the circuit says 0
+        // and the default table - fixed at creation - pays instead. The rule
+        // table here is perfectly sound; only the amount keeps it out.
+        _createWith("rule-bad", BELOW, _defaultAlice(), _split(alice, bob, keeper, 10, 6, 4));
+        _pay("rule-bad", BELOW);
 
         bytes32 key = pago.linkKeyOf("rule-bad");
         vm.expectEmit(true, true, true, true);
-        emit Pago.LinkClaimed(key, 995_000, 5_000, false);
+        emit Pago.LinkClaimed(key, 398_000_000, 2_000_000, false);
 
         vm.prank(relayer);
         pago.claim("rule-bad");
 
-        assertEq(token.balanceOf(alice), 995_000, "the default table pays alice in full");
+        assertEq(token.balanceOf(alice), 398_000_000, "the default table pays alice in full");
         assertEq(token.balanceOf(bob), 0, "a rejected rule table pays nobody");
+        assertEq(token.balanceOf(keeper), 0);
+        assertEq(token.balanceOf(address(pago)), 0);
+    }
+
+    /// The solvency check inside `_ruleApplies` is now the only thing between
+    /// a rule table that does not pay out 100% and an overdraw: the circuit
+    /// judges the amount, no longer the shares. So a passing verdict on an
+    /// unsound table must still pay the default - and this test would catch it
+    /// if that check were ever removed.
+    function test_claimFallsBackWhenTheRuleTableDoesNotSumTo100() public {
+        _createWith("rule-unsound", ABOVE, _defaultAlice(), _ruleInvalid());
+        _pay("rule-unsound", ABOVE);
+
+        bytes32 key = pago.linkKeyOf("rule-unsound");
+        vm.expectEmit(true, true, true, true);
+        emit Pago.LinkClaimed(key, 497_500_000, 2_500_000, false);
+
+        vm.prank(relayer);
+        pago.claim("rule-unsound");
+
+        assertEq(token.balanceOf(alice), 497_500_000, "the default table pays alice in full");
+        assertEq(token.balanceOf(bob), 0, "an unsound rule table pays nobody");
         assertEq(token.balanceOf(keeper), 0);
         assertEq(token.balanceOf(address(pago)), 0);
     }
@@ -319,11 +350,12 @@ contract PagoRuleTest is Test {
         // Precondition: this suite's deployment passes both legs right now.
         assertTrue(pago.evaluatorPinned(), "precondition: stand-in shell + mock beacon both match");
 
-        // Created and paid under the passing verdict: rule table 50/30/20 -
-        // the exact table test_claimUsesTheRuleSplitWhenTheHardwareAccepts
-        // proves this evaluator accepts.
-        _createWith("swap-after", AMOUNT, _defaultAlice(), _split(alice, bob, keeper, 10, 6, 4));
-        _pay("swap-after", AMOUNT);
+        // Created and paid AT the threshold, so the circuit answers 1 and the
+        // rule table 50/30/20 is the one that would pay - the same table
+        // test_claimUsesTheRuleSplitWhenTheHardwareAccepts proves this
+        // evaluator accepts.
+        _createWith("swap-after", ABOVE, _defaultAlice(), _split(alice, bob, keeper, 10, 6, 4));
+        _pay("swap-after", ABOVE);
 
         // The swap: what sits behind the beacon changes AFTER the link
         // exists. Nothing about the link, the tables or the evaluator
@@ -336,14 +368,14 @@ contract PagoRuleTest is Test {
         // table - and the event says so.
         bytes32 key = pago.linkKeyOf("swap-after");
         vm.expectEmit(true, true, true, true);
-        emit Pago.LinkClaimed(key, 995_000, 5_000, false);
+        emit Pago.LinkClaimed(key, 497_500_000, 2_500_000, false);
         vm.prank(relayer);
         pago.claim("swap-after");
 
-        assertEq(token.balanceOf(alice), 995_000, "the default split applies after the swap");
+        assertEq(token.balanceOf(alice), 497_500_000, "the default split applies after the swap");
         assertEq(token.balanceOf(bob), 0, "the rule seat must not be paid while unpinned");
         assertEq(token.balanceOf(keeper), 0, "the rule seat must not be paid while unpinned");
-        assertEq(token.balanceOf(feeAccount), 5_000, "the fee is unaffected by the rule verdict");
+        assertEq(token.balanceOf(feeAccount), 2_500_000, "the fee is unaffected by the rule verdict");
         assertEq(token.balanceOf(address(pago)), 0, "every unit accounted for");
 
         // And a link created AFTER the swap is capped, on the same
@@ -354,9 +386,15 @@ contract PagoRuleTest is Test {
         pago.createLink("swap-over", cap + 1, address(token), "x", 0, _defaultAlice(), _ruleValid());
     }
 
-    function test_splitStepsMatchTheCircuitTarget() public view {
+    /// The numbers Pago duplicates from the circuits must still be the
+    /// circuits' numbers. Drift here would silently move the payout or the
+    /// threshold while the netlist everyone reads stayed the same.
+    function test_constantsMatchTheCircuits() public view {
         assertEq(pago.SPLIT_STEPS(), Split3.TARGET, "Pago's 100% and Split3's 100% must be the same number");
-        assertEq(pago.SEATS(), 3, "three seats, because Split3 judges three shares");
+        assertEq(pago.AMOUNT_STEP(), AmountAtLeast.STEP, "one step must mean the same in both");
+        assertEq(pago.AMOUNT_THRESHOLD(), AmountAtLeast.THRESHOLD, "the exposed threshold must be the gated one");
+        assertEq(pago.AMOUNT_MAX_STEPS(), AmountAtLeast.MAX_STEPS, "the clamp must match the input width");
+        assertEq(pago.SEATS(), 3, "three seats in both split tables");
         assertEq(pago.MAX_SHARE(), 31, "5-bit fields: 0..31");
     }
 
@@ -451,7 +489,7 @@ contract PagoRuleTest is Test {
     {
         Pago.TokenConfig[] memory configs = new Pago.TokenConfig[](1);
         configs[0] = Pago.TokenConfig({token: address(token), decimals_: 6, unpinnedCap: 10_000_000_000});
-        p = new Pago(configs, feeAccount, processor, 1, expectedCodehash, beacon, processor, expectedImplCodehash);
+        p = new Pago(configs, feeAccount, processor, 2, expectedCodehash, beacon, processor, expectedImplCodehash);
     }
 
     function _split(address r0, address r1, address r2, uint8 s0, uint8 s1, uint8 s2) internal pure returns (Pago.Split memory s) {

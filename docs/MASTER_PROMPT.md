@@ -68,6 +68,18 @@ given in full, exactly, case-sensitive, as a whole message. Partial messages
 | `deploy to mainnet tier 2` | tier 1 **plus** the Split3 tape-out |
 | `deploy to mainnet tier 3` | scope not recorded here — do not infer it |
 | `send mainnet demo payment` | one demo payment on mainnet |
+| `deploy to mainnet circuit 2` | tape out AmountAtLeast as circuit 2 on the mainnet processor (BEM mint of 16 id-0 transistors, one per NAND, then `tapeout`) **plus** the Pago that judges it (`PAGO_CIRCUIT_ID=2`) |
+
+The `deploy to mainnet circuit 2` row is a **2026-12-01 amendment supplied
+by the prompt owner**; it is not part of the original 2026-11-19 paste.
+Scope decided with it: tape out circuit 2 so both circuits sit on the
+mainnet hardware, and **keep the frontend on the current mainnet Pago**
+(`0xE0cB4eef…`, demo link `pago-261129-demo01` untouched). The phrase also
+covers the circuit-2 Pago, but that leg is not sent until separately asked,
+and the phrase itself never flips `config.js` pointers — those move only
+when a Pago that uses them actually ships. Everything below applies on top:
+dollar-quote any cost before anything is bought, and `send mainnet demo
+payment` remains the only authorisation for a payment.
 
 Until a phrase arrives: no mainnet broadcast, no spending real funds
 (BEM, OKB or otherwise), and no purchase of either token. Any cost estimate

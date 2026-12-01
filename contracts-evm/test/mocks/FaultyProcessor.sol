@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import {IRuleProcessor} from "../../src/IRuleProcessor.sol";
-import {Split3} from "../../src/circuits/Split3.sol";
+import {AmountAtLeast} from "../../src/circuits/AmountAtLeast.sol";
 import {Tap02} from "../../src/Tap02.sol";
 
 /// @title FaultyProcessor - every way the evaluator can misbehave, on demand.
@@ -12,16 +12,16 @@ import {Tap02} from "../../src/Tap02.sol";
 /// default split. One configurable mock covers each of those paths so the suite
 /// proves the fallback rather than asserting it in prose.
 ///
-/// `netlist()` returns Split3's real bytes in every mode except `NoNetlist`,
-/// so `createLink` (rule 5) succeeds and only the *eval* behaviour differs -
-/// except in `NoNetlist`, which exists precisely to prove createLink reverts
-/// when the identity cannot be read.
+/// `netlist()` returns AmountAtLeast's real bytes in every mode except
+/// `NoNetlist`, so `createLink` (rule 5) succeeds and only the *eval* behaviour
+/// differs - except in `NoNetlist`, which exists precisely to prove createLink
+/// reverts when the identity cannot be read.
 contract FaultyProcessor is IRuleProcessor {
     enum Mode {
         Revert, // eval reverts
         Short, // eval returns a payload whose length is not 1
         DirtyPad, // eval returns the right length with non-zero padding
-        Lie, // eval always answers 1, even for invalid splits
+        Lie, // eval always answers 1, even for an amount below the threshold
         GasHog, // eval burns more gas than Pago's cap allows
         NoNetlist // netlist reverts (eval itself is honest)
     }
@@ -32,23 +32,25 @@ contract FaultyProcessor is IRuleProcessor {
         mode = m;
     }
 
+    /// The id the next tape-out would receive, mirroring a processor that
+    /// already holds Split3 (#1) and AmountAtLeast (#2).
     function nextId() external pure returns (uint256) {
-        return 2;
+        return 3;
     }
 
     function circuitInfo(uint256 circuitId) external pure returns (uint32 nIn, uint32 nOut, uint32 nState, uint32 gateCount) {
-        require(circuitId == 1, "no such circuit");
-        return (Split3.N_IN, Split3.N_OUT, 0, uint32(Split3.NAND_COUNT));
+        require(circuitId == 2, "no such circuit");
+        return (AmountAtLeast.N_IN, AmountAtLeast.N_OUT, 0, uint32(AmountAtLeast.NAND_COUNT));
     }
 
     function netlist(uint256 circuitId) external view returns (bytes memory) {
-        require(circuitId == 1, "no such circuit");
+        require(circuitId == 2, "no such circuit");
         if (mode == Mode.NoNetlist) revert("netlist unavailable");
-        return Split3.netlist();
+        return AmountAtLeast.netlist();
     }
 
     function eval(uint256 circuitId, bytes calldata inputs) external view returns (bytes memory) {
-        require(circuitId == 1, "no such circuit");
+        require(circuitId == 2, "no such circuit");
 
         if (mode == Mode.Revert) revert("processor on fire");
 
@@ -90,7 +92,7 @@ contract FaultyProcessor is IRuleProcessor {
         for (uint256 j; j < inputs.length && j < 2; ++j) {
             inBits |= uint256(uint8(inputs[j])) << (8 * j);
         }
-        uint256 outBits = Tap02.eval(Split3.netlist(), Split3.N_IN, Split3.N_OUT, inBits);
+        uint256 outBits = Tap02.eval(AmountAtLeast.netlist(), AmountAtLeast.N_IN, AmountAtLeast.N_OUT, inBits);
         return abi.encodePacked(bytes1(uint8(outBits & 1)));
     }
 }

@@ -77,7 +77,7 @@ contract PagoFrontRunTest is Test {
         Pago.TokenConfig[] memory configs = new Pago.TokenConfig[](1);
         configs[0] = Pago.TokenConfig({token: address(token), decimals_: 6, unpinnedCap: 10_000_000_000});
         pago = new Pago(
-            configs, feeAccount, address(standIn), 1, address(standIn).codehash, address(standInBeacon), address(standIn), address(standIn).codehash
+            configs, feeAccount, address(standIn), 2, address(standIn).codehash, address(standInBeacon), address(standIn), address(standIn).codehash
         );
 
         // The payer holds tokens and approves NOTHING: the gasless path never

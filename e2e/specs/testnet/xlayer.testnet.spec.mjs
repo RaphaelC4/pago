@@ -12,9 +12,9 @@
  *     human, in a dedicated testnet wallet (e2e/TESTNET.md);
  *   - NO repository secrets are read; nothing here could print one;
  *   - success is asserted on UI state only, and the link ids below are real
- *     invoices from the 2026-11-28 receive-fix exercise (docs/RESEARCH.md
- *     §26.3) on the current testnet deploy — if one of them is ever absent
- *     the test fails honestly rather than skipping.
+ *     invoices from the 2026-12-01 amount-threshold exercise
+ *     (docs/DEPLOYMENTS.md) on the current testnet deploy — if one of them
+ *     is ever absent the test fails honestly rather than skipping.
  *
  * pUSD is MOCK. Nothing here presents it as a stablecoin, and every assertion
  * that names it names it as MOCK.
@@ -23,18 +23,19 @@
 import { test, expect } from "@playwright/test";
 import { XLAYER } from "../../../frontend/config.js";
 
-/* The 2026-11-28 receive-fix exercise's leg B, on the current testnet
+/* The 2026-12-01 amount-threshold exercise's leg B, on the current testnet
    deploy: created, paid through the gasless payer path by a third party and
-   claimed, settling through the DEFAULT table — its rule shares [10, 8, 5]
-   sum to 23 steps, so the check fails and the default pays (claim event
-   usedRuleSplit=false; payee received the full 995,000 post-fee, which is
+   claimed, settling through the DEFAULT table — 400.00 pUSD is 400 steps,
+   one hundred under AmountAtLeast's 500-step threshold, so the circuit
+   rejected the rule table and the default paid (claim event
+   usedRuleSplit=false; payee received the full 398.000000 post-fee, which is
    what the receipt below shows). Its sibling leg A
-   (pago-261128-131739-a) settled through the RULE table instead — payee
-   497,500 plus the remaining seats to the rule table's other recipients —
-   and is asserted in its own test further down, because the page's receipt
-   now reads which table the circuit selected out of the claim event
-   (docs/RESEARCH.md §26.3). */
-const CLAIMED_LINK = "pago-261128-131739-b";
+   (pago-261201-212835-a) credited exactly 500.00 pUSD — at the threshold, so
+   the circuit selected the RULE table [10, 6, 4] — payee 248.750000 plus the
+   remaining seats to the rule table's other recipients — and is asserted in
+   its own test further down, because the page's receipt now reads which
+   table the circuit selected out of the claim event (docs/DEPLOYMENTS.md). */
+const CLAIMED_LINK = "pago-261201-212835-b";
 
 test.describe("X Layer testnet read-only", () => {
   test("the page's health check answers from the live X Layer RPC", async ({ page }) => {
@@ -80,12 +81,12 @@ test.describe("X Layer testnet read-only", () => {
     await expect(page.locator("#ledgerList .row-main").first()).toBeVisible({ timeout: 60_000 });
 
     const rows = await page.locator("#ledgerList .row-main").count();
-    expect(rows, "the payee created links in the 2026-11-28 exercise — an empty ledger means the read failed").toBeGreaterThan(0);
+    expect(rows, "the payee created links in the 2026-12-01 exercise — an empty ledger means the read failed").toBeGreaterThan(0);
 
     /* Stats must agree with the rows actually on screen. */
     await expect(page.locator("#statCount")).toHaveText(String(rows));
 
-    /* The 2026-11-28 exercise ended with both links claimed; if none of them
+    /* The 2026-12-01 exercise ended with both links claimed; if none of them
        show, the status mapping or the decoder has drifted from the contract. */
     const pills = await page.locator("#ledgerList .pill").allTextContents();
     expect(pills.some((p) => p === "Claimed"), `expected a Claimed link, saw: ${pills.join(", ")}`).toBe(true);
@@ -113,8 +114,8 @@ test.describe("X Layer testnet read-only", () => {
        transaction and prints what they say. The generous timeout is the
        locate-then-read trip, not a slow assertion. */
     await expect(page.locator("#payCard .pay-result")).toContainText("Paid out to the payee", { timeout: 60_000 });
-    /* 1.000000 credited, 0.5% fee → 0.995000, straight out of the event. */
-    await expect(page.locator("#claimAmount")).toContainText("0.995000 pUSD (MOCK)", { timeout: 60_000 });
+    /* 400.000000 credited, 0.5% fee → 398.000000, straight out of the event. */
+    await expect(page.locator("#claimAmount")).toContainText("398.000000 pUSD (MOCK)", { timeout: 60_000 });
     await expect(page.locator("#claimSummary")).toContainText("amounts read from payout events", {
       timeout: 60_000,
     });
@@ -129,11 +130,12 @@ test.describe("X Layer testnet read-only", () => {
   });
 
   test("a rule-table claim shows which table the circuit selected", async ({ page }) => {
-    /* Leg A of the same run: its rule table summed to exactly 20 steps, so
-       the circuit accepted it and the claim paid the rule seats — 497,500
-       to the payee, not the whole pool. The result must say "rule table"
-       and print the seat the chain actually paid. */
-    await page.goto(`/xlayer.html#pay/pago-261128-131739-a`);
+    /* Leg A of the same run: 500.00 pUSD credited is exactly 500 steps,
+       at AmountAtLeast's threshold, so the circuit accepted the rule table
+       and the claim paid the rule seats — 248.750000 to the payee, not the
+       whole pool. The result must say "rule table" and print the seat the
+       chain actually paid. */
+    await page.goto(`/xlayer.html#pay/pago-261201-212835-a`);
 
     /* Same design as above: the card keeps its status pill and its rows —
        only the figures under them come from the claim's events, and they
@@ -142,12 +144,13 @@ test.describe("X Layer testnet read-only", () => {
     await expect(page.locator("#payCard .pill")).toHaveText("Claimed");
     await expect(page.locator("#payCard .pay-result")).toContainText("Paid out to the payee", { timeout: 60_000 });
     /* The event's `payout` is the post-fee pool the circuit distributed —
-       0.995000 here, as on leg B. The rule table's own share for this leg,
-       0.4975 to the payee, is one of the legs printed under More details. */
-    await expect(page.locator("#claimAmount")).toContainText("0.995000", { timeout: 60_000 });
+       497.500000 here (500.00 less the 0.5% fee), as 398.000000 was on
+       leg B. The rule table's own share for this leg, 248.75 to the payee
+       (10 of 20 steps), is one of the legs printed under More details. */
+    await expect(page.locator("#claimAmount")).toContainText("497.500000", { timeout: 60_000 });
     await expect(page.locator("#claimRows")).toContainText(/rule table/i, { timeout: 60_000 });
-    await expect(page.locator("#claimRows")).toContainText("0.497500", { timeout: 60_000 });
-    await expect(page.locator("#claimSummary")).toContainText("0.005000", { timeout: 60_000 });
+    await expect(page.locator("#claimRows")).toContainText("248.750000", { timeout: 60_000 });
+    await expect(page.locator("#claimSummary")).toContainText("2.500000", { timeout: 60_000 });
   });
 
   test("an unknown id says so instead of inventing an invoice", async ({ page }) => {

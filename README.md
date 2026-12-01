@@ -192,7 +192,9 @@ Full-range `eth_getLogs` scans of both events on all four deployments, from each
 | `0xd63Ae612…68E492c` (mainnet, superseded) | 76,435,642 → 77,224,047 | **0** | **0** |
 | `0x2fC4180d…9F537D3e` (mainnet, superseded) | 76,820,955 → 77,224,047 | **2** | **2** |
 | `0xE0cB4eef…A9eDC0` (mainnet, current) | 77,067,066 → 77,224,047 | **1** | **1** |
-| `0x97266FBc…65E23c` (testnet, current) | 47,409,379 → 47,534,765 | **2** | **2** |
+| `0x97266FBc…65E23c` (testnet, current until 2026-12-01) | 47,409,379 → 47,534,765 | **2** | **2** |
+
+**Update, 2026-12-01.** Testnet was redeployed to the amount-threshold build (`0x51758C07…`, [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md)); `getLinksByCreator` on it returns exactly two links — `pago-261201-212835-a` and `pago-261201-212835-b` — both created by the same payee, both paid and claimed by the author. Still zero external users.
 
 Five things fall out of that table, and each one is checkable:
 
@@ -228,19 +230,19 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 
 - **Create a link in one transaction.** Amount, note, expiry and two split tables (a default that must pay exactly 100%, plus a rule candidate) are fixed at creation. A share card with QR code follows.
 - **Two payer paths.** Ordinary `approve` + `pay`, or a gasless EIP-3009 authorization the payer signs off-chain and anyone submits. Both settle on the mainnet contract.
-- **Payout is computed, not argued.** At claim, the contract asks a published 104-gate circuit (Split3) whether the rule table holds. Any failure (revert, garbage, gas exhaustion, unsafe verdict) falls back to the default table, so a link can never freeze.
+- **Payout is computed, not argued.** At claim, the contract asks a published NAND-gate circuit for one bit: Split3 (104 gates — does the rule table total 100%) on mainnet, AmountAtLeast (16 gates — did the payment reach the threshold) on testnet. Both netlists are now taped out on X Layer mainnet as circuits 1 and 2. The bit only ever selects between the two tables fixed at creation; any failure (revert, garbage, gas exhaustion, unsafe verdict) falls back to the default table, so a link can never freeze.
 - **Nobody can route the money.** `claim(linkId)` takes no result arguments, is callable by anyone, and pays only the selected table's recipients and the fee account, never the caller.
 - **Receipts, CSV and PDF** rendered from real on-chain payout events, not UI state.
 - **Testnet mirror** (chain 1952) with a labelled MOCK token and faucet. The mainnet page shows USD₮0 and USDG only.
-- **Anyone can re-run the circuit, from the browser, with no wallet.** Every pay card carries *Prove the rules*, and `#prove/<linkId>` opens the same view directly: the page replays **every vector** of the link's circuit in its own TAP-02 simulator and compares each answer with the live processor over unsigned `eth_call`s, ending at *"32,768 of 32,768 transitions match on X Layer mainnet."* — run live on 2026-11-29 against the demo link (0 disagreements, 284s; see [Prove it yourself](#prove-it-yourself)).
+- **Anyone can re-run the circuit, from the browser, with no wallet.** Every pay card carries *Prove the rules*, and `#prove/<linkId>` opens the same view directly: the page replays **every vector** of the link's circuit in its own TAP-02 simulator and compares each answer with the live processor over unsigned `eth_call`s — on mainnet's Split3 that ends at *"32,768 of 32,768 transitions match on X Layer mainnet."* (run live on 2026-11-29 against the demo link: 0 disagreements, 284s), and on testnet's AmountAtLeast it replays all 1,024 amount vectors against the circuit the testnet links are actually judged by.
 
 ## For judges: criteria map
 
 | Criterion | Where to look |
 |---|---|
 | User value and commercial potential | [The problem](#the-problem), [cost and market context](#cost-and-market-context), [business reality and demand](#business-reality-and-demand), [off-ramp guide](#getting-your-money-home-off-ramp-guide) |
-| Innovation | [A payout rule anyone can verify on-chain](#innovation-a-payout-rule-anyone-can-verify-on-chain); gasless payment with a front-run fix ([below](#security-fixes-found-after-launch)) |
-| Ecosystem integration | Own TapeOut processor on mainnet, Split3 taped out as circuit 1, live two-leg `evaluatorPinned()` check, X Layer, USD₮0 and USDG ([Why a circuit](#why-a-circuit)) |
+| Innovation | [A payout rule anyone can verify on-chain](#innovation-a-payout-rule-anyone-can-verify-on-chain) — two circuits (Split3, AmountAtLeast) and two live cases where a verdict changed who got paid; gasless payment with a front-run fix ([below](#security-fixes-found-after-launch)) |
+| Ecosystem integration | Own TapeOut processor on mainnet hosting both circuits — Split3 as circuit 1, AmountAtLeast as circuit 2 (taped out 2026-12-02) — live two-leg `evaluatorPinned()` check, X Layer, USD₮0 and USDG ([Why a circuit](#why-a-circuit)) |
 | Product readiness and UX | Live mainnet app, full create → share → pay → claim → receipt journey, gasless option, 150+ tests, browser e2e ([Tests](#tests)) |
 | Demo video | [youtu.be/fVROnTbm_CA](https://youtu.be/fVROnTbm_CA) (2:41) — also at the top of this README |
 
@@ -259,9 +261,11 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 
 **A case where the verdict changed a real payout.** On 2026-11-19, on the testnet mirror, two sibling links were paid against the same contract. Both carried the same default table (payee takes 100%) and the same three seats (payee, deployer, deployer), but different rule tables. The first rule table was `10/6/4` — 20 steps, valid — so at `claim` the circuit passed it and the payout went by the rule table: the payee received 497,500 of the 995,000 remainder, the second seat received 497,500. The sibling's rule table was `10/8/5` — 23 steps, not 100% — the circuit rejected it, and the claim fell back to the default table, paying the whole 995,000 to the payee. Each claim's own event says which table paid (`usedRuleSplit` true and false), and every delta summed to zero. Record: [RESEARCH §17](docs/RESEARCH.md) — claims `0xf69d9a08…` and `0xd5c0d1f4…`.
 
-**Honest about that case.** It was a testnet exercise with MOCK tokens, and the verdict came from the labelled EVM stand-in executing the real Split3 netlist bytes — not the taped-out hardware. The same two-leg exercise runs against a fork of mainnet with the recorded TapeOut references (fork suite in `contracts-evm/test/`). And **no mainnet payout has yet turned on a circuit verdict**: the 2026-11-29 mainnet demo link deliberately gave its rule table the same payee as its default table (every seat on the payee), so the settlement held whichever table the circuit chose. The claim event still records `usedRuleSplit=true` — the taped-out processor answered and the rule table paid.
+**A second case, where the amount alone changed the payout.** On 2026-12-01, on testnet, two sibling links were created with *identical* tables — same default `20/0/0`, same rule `10/6/4`, same seats — and both were paid and claimed the same day. Only the amount differed: 500.00, exactly AmountAtLeast's threshold, and 400.00, one hundred steps under it. At `claim`, the circuit passed the first and the rule table paid (payee 248,750,000 of the 497,500,000 pool); it rejected the second and the default table paid (the whole 398,000,000 pool to the payee). Same contract, same tables, same day — the only thing that decided who got what was the circuit's verdict on the amount. Record: [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md) — claims `0x349263fc…` and `0x49bf2c9d…`.
 
-**Plainly:** Split3 is a minimal, exhaustively verified proof of the pattern — the smallest rule that could be taped out, checked on all 32,768 of its possible inputs by two independent implementations. It is not a rule that has yet changed a mainnet payout, and richer rules are future work (the circuit identity is immutable, so a new netlist means a new deployment).
+**Honest about those cases.** Both were testnet exercises with MOCK tokens, and both verdicts came from the labelled EVM stand-in executing the real netlist bytes — not the taped-out hardware. The same two-leg exercise runs against a fork of mainnet with the recorded TapeOut references (fork suite in `contracts-evm/test/`). And **no mainnet payout has yet turned on a circuit verdict**: the 2026-11-29 mainnet demo link deliberately gave its rule table the same payee as its default table (every seat on the payee), so the settlement held whichever table the circuit chose. The claim event still records `usedRuleSplit=true` — the taped-out processor answered and the rule table paid.
+
+**Plainly:** Split3 is a minimal, exhaustively verified proof of the pattern — the smallest rule that could be taped out, checked on all 32,768 of its possible inputs by two independent implementations, and the rule running on mainnet today. **AmountAtLeast** is the second, richer rule of the same shape — *did the payment reach the threshold?* — checked on all 1,024 of its inputs, running live on testnet as circuit 2 and taped out as circuit 2 on mainnet too (2026-12-02). Neither has yet changed a mainnet payout by its verdict — mainnet's Pago still judges Split3 as circuit 1, so a mainnet link is decided by circuit 1 today (the circuit identity is immutable there, so judging a mainnet link by circuit 2 means a new deployment — which is exactly what the 2026-12-01 testnet redeploy was).
 
 **What the circuit is for, and what it is not.** The circuit makes the split rule *publicly verifiable on-chain*. It is **not** what keeps your money safe. Safety comes from the contract: the payout can only go to the recipients fixed at creation, the contract re-checks the 100% sum itself, and any circuit problem falls back to the default table. If the circuit disappeared tomorrow, payouts would still be correct. What you gain is a rule that a stranger can inspect and re-run without reading Solidity or trusting us.
 
@@ -290,11 +294,12 @@ Full deployment history — superseded builds, how the three Pagos got here, and
 | Processor + circuit | `0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4` hosting **Split3 as circuit id 1**; served netlist byte-identical to `contracts-evm/script/split3-netlist.hex`; shell codehash `0x8c799a18…db545`. Created 2026-11-20; every Pago since is pinned to it |
 | Beacon → implementation | `0xf70d1ed4f62CF3780157B0b421b7E2F45bD0991C` → `0x977f217887E085D298Cb3819cDAD5A0ee35F29B2` |
 
-**Testnet (chain 1952)**, redeployed 2026-11-28 from the receive-fix source and exercised end to end ([RESEARCH §26](docs/RESEARCH.md)):
+**Testnet (chain 1952)**, redeployed 2026-12-01 with the amount-threshold build — Pago here judges **circuit 2 (AmountAtLeast)** — and exercised end to end the same day ([`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md)):
 
-- Pago `0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c`, pinned with `PAGO_PROCESSOR_CODEHASH=0x250c2eab…108b`
-- pUSD **(MOCK)** `0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed`, processor stand-in **(EVM, not hardware)** `0xDEe9cA1a79878A70e0aBAE2180bd898D7384Ea09`, mock circuit beacon **(MOCK)** `0xd712BBA75788813a32ccb7086D01c00C33281797`
+- Pago `0x51758C07fCe03F75F767B0AD7d279de2334e8396`, pinned with `PAGO_PROCESSOR_CODEHASH=0xf488a12b…18119` (the stand-in's own keccak) and `PAGO_CIRCUIT_ID=2`
+- pUSD **(MOCK)** `0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed`, processor stand-in **(EVM, not hardware)** `0x035E3638a05a70CB32FA831be985DdFfb6CD8505`, mock circuit beacon **(MOCK)** `0x6E2B1D5734Fc196345E6DD9004b872D3cf3B01BA`
 - The testnet pin reference is the MOCK stand-in; mainnet uses the recorded TapeOut references. The page never says a bare "pinned".
+- Exercised 2026-12-01 with the same sound rule table `10/6/4` on both links: `pago-261201-212835-a` credited 500.00 — at the threshold, so the circuit passed and the **rule table paid** (payee 248.750000) — while `pago-261201-212835-b` credited 400.00, under it, so the circuit rejected it and the **default table paid** (payee 398.000000). Payee +646.750000, every delta sums to 0.
 
 ## How the beacon address is bound
 
@@ -355,7 +360,7 @@ Full write-up, with the failing test output, selectors and deployment steps: [`d
 
 ## Why a circuit
 
-*The circuit adds public verifiability, not safety: the contract enforces the 100% sum on its own, so funds are protected with or without Split3.*
+*The circuits add public verifiability, not safety: the contract enforces the 100% sum on its own, so funds are protected with or without them.*
 
 A three-way split is a rule: *the three shares must add up to 100%*. Normally that lives in contract code and the reader must trust it. **Split3** (`contracts-evm/src/circuits/Split3.sol`) states the same rule as published hardware instead:
 
@@ -364,7 +369,14 @@ A three-way split is a rule: *the three shares must add up to 100%*. Normally th
 - **Verified exhaustively:** all 2^15 = 32,768 input vectors are run through the TAP-02 reference evaluator in `test/Split3.t.sol` and must agree with `Split3.holds(a, b, c)`, a plain `a + b + c == 20`. Two independent implementations agree on every possible input, and anyone can re-run it with `forge test`.
 - **Taped out and callable:** anyone can call `eval()` on X Layer and get the verdict computed by the chain, and read the netlist and count the gates. No oracle, no privileged reader, no admin who can relax the rule without visibly different code.
 
-**Why this rule.** It is deliberately the smallest rule that could be taped out — a minimal, exhaustively verified proof of the pattern (a live case where a verdict changed who got paid, with its caveats, is under [Innovation](#innovation-a-payout-rule-anyone-can-verify-on-chain)). A rule earns input bits only if it (1) decides money, (2) stays fully enumerable so the exhaustive proof holds, and (3) does not re-check what the contract already enforces elsewhere (deadlines, credited amount, fixed fields). Richer rules are future work, since `circuitId`, beacon, implementation and both codehash references are immutable constructor inputs and a new netlist means a new deployment.
+**The second rule: AmountAtLeast.** Split3 proves the pattern; `AmountAtLeast` (`contracts-evm/src/circuits/AmountAtLeast.sol`) asks a different question — *did the payment reach the threshold?* — and is the first circuit here whose verdict changes **who gets paid** based on the payment itself:
+
+- A **TAP-02 netlist**: 10 input bits carrying the credited amount in steps of 1e6 (1 step = 1 unit of the 6-decimal tokens), one output bit that is 1 exactly when the amount reaches **500 steps**, **16 NAND gates**, no latches, no external references.
+- **Derived, not trusted:** Pago derives the inputs from its own state (`steps = paidAmount / AMOUNT_STEP`, clamped to the ten-bit field) and keeps its own 100% sum check as the solvency guard — the circuit only selects between the two tables fixed at creation, exactly like Split3.
+- **Verified exhaustively:** all 2^10 = 1,024 input vectors must agree with `AmountAtLeast.holds` (a plain `steps >= 500`) in `test/AmountAtLeast.t.sol`, and the browser re-runs the same sweep against the served netlist bytes.
+- **Live on testnet as circuit id 2** (deployed 2026-12-01, [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md)): every testnet link is judged by it, and on 2026-12-01 its verdict alone decided between two links carrying identical tables (500.00 passed → rule table paid; 400.00 → default table paid). **Taped out as circuit 2 on mainnet** on 2026-12-02 — both circuits now sit on the mainnet processor — but **mainnet's Pago still runs Split3 as circuit 1**, and the page never implies otherwise (the pay card says `Amount rule` or `Split3 rule` per network, never the other network's rule).
+
+**Why this rule.** Split3 is deliberately the smallest rule that could be taped out — a minimal, exhaustively verified proof of the pattern (the two live cases where a verdict changed who got paid, with their caveats, are under [Innovation](#innovation-a-payout-rule-anyone-can-verify-on-chain)). A rule earns input bits only if it (1) decides money, (2) stays fully enumerable so the exhaustive proof holds, and (3) does not re-check what the contract already enforces elsewhere (the 100% sum, expiry, fixed fields — the amount threshold AmountAtLeast judges is enforced nowhere else in the contract, which is exactly why it qualifies as a circuit). Richer rules are on **mainnet hardware** now (AmountAtLeast taped out as circuit 2 on 2026-12-02), but a mainnet *Pago judging one* is future work: `circuitId`, beacon, implementation and both codehash references are immutable constructor inputs there, so judging by a different netlist means a new deployment — which is what the 2026-12-01 testnet redeploy did to bring AmountAtLeast live as circuit 2 on testnet.
 
 **How Pago calls it.** Every link carries two split tables fixed at creation: a *default* (must pay exactly 100%, no setter) and a *rule* candidate. At `claim`, the contract derives the inputs from its own state and makes a strict, gas-limited `staticcall`. The single output bit only **selects** between the two stored tables; a rule can never invent a split, recipient or amount.
 
@@ -376,7 +388,7 @@ A three-way split is a rule: *the three shares must add up to 100%*. Normally th
 
 **Every failure lands in the same place.** A reverting processor, gas exhaustion, a short or long return, dirty padding, a payload byte outside `{0,1}`, a verdict the contract's own sum disagrees with, a failing pin check, a recipient whose transfer fails: each has its own handling and all bottom out at the default table fixed at creation, or the recipient's own withdrawable entry. The only ways `claim` reverts are "link not found" and "link is not paid". Fail-closed does not claim Split3 is correct; it holds even if Split3, its processor, or the chain around them are not.
 
-**On testnet the processor is a labelled stand-in, not hardware.** TapeOut exists only on X Layer mainnet (no factory code on chain 1952, probe in [§17](docs/RESEARCH.md)), so `test/mocks/ProcessorStandIn.sol` runs the **real Split3 netlist bytes** through the same TAP-02 evaluator that was proven bit-for-bit against a live mainnet processor.
+**On testnet the processor is a labelled stand-in, not hardware.** TapeOut exists only on X Layer mainnet (no factory code on chain 1952, probe in [§17](docs/RESEARCH.md)), so `test/mocks/ProcessorStandIn.sol` runs the **real Split3 and AmountAtLeast netlist bytes** (circuit ids 1 and 2, `nextId()==3`) through the same TAP-02 evaluator that was proven bit-for-bit against a live mainnet processor.
 
 **Split3 is taped out on mainnet.** The full Tier-2 chain ran as real transactions on chain 196: BEM fee → processor creation → mint → `tapeout(Split3)` → Pago deployed against the recorded references, with the codehash predicted before the send and asserted after. Receipts: `docs/tier2-mainnet-*.json`; run log: `docs/tier2-mainnet-run.log`; costs: [§14](docs/RESEARCH.md) (measured quote **$1.74** on 2026-11-20). Reproducible on a live fork: [§19](docs/RESEARCH.md).
 
@@ -386,7 +398,7 @@ A three-way split is a rule: *the three shares must add up to 100%*. Normally th
 
 Split3's exhaustive verification is not locked inside the test suite: the page re-runs it, in front of you, against the live processor.
 
-Open `xlayer.html#prove/<linkId>` — or press **Prove the rules** on any pay card — and the card first states exactly what is about to be tested: the link id, the full processor address, the circuit id and its shape, the link's stored netlist hash, and the keccak of the processor's own netlist recomputed **on chain** by `Pago.linkKeyOf` and compared against it. The processor's address is a link to its **OKX/OKLink** page, so anyone can read the same address in the explorer; the live `evaluatorPinned()` verdict is shown in the contract's own words; and the circuit is labelled honestly — `Split3 · combinational`, or `sequential circuit`, which is refused rather than enumerated.
+Open `xlayer.html#prove/<linkId>` — or press **Prove the rules** on any pay card — and the card first states exactly what is about to be tested: the link id, the full processor address, the circuit id and its shape, the link's stored netlist hash, and the keccak of the processor's own netlist recomputed **on chain** by `Pago.linkKeyOf` and compared against it. The processor's address is a link to its **OKX/OKLink** page, so anyone can read the same address in the explorer; the live `evaluatorPinned()` verdict is shown in the contract's own words; and the circuit is labelled honestly — `Split3 · combinational` or `AmountAtLeast · combinational` (whichever one the link's network actually runs), or `sequential circuit`, which is refused rather than enumerated.
 
 Then, on one button press, it replays every vector:
 
@@ -396,7 +408,7 @@ Then, on one button press, it replays every vector:
 
 **The verdict, verbatim.** A completed run says *"32,768 of 32,768 transitions match on X Layer mainnet."* A stopped run says *"Stopped after X of Y"* and claims nothing about the vectors it never reached. A sequential circuit is refused with its own reason instead of a partial answer (and a `step()` ABI that will not answer is refused by name: *sequential circuit — step() ABI not confirmed; refusing to guess*); more than 20 input bits is refused with the size named, because enumerating 2^20 vectors against a public endpoint is a denial of service, not a proof; a pin check that fails is printed as *"processor pin currently failed – default split would be used"* without blocking the run; a netlist whose keccak differs from the link's is flagged as a finding.
 
-**It ran, live, on 2026-11-29** against the demo link `pago-261129-demo01`: **32,768 of 32,768 transitions match, 0 disagreements**, 33 round trips in 284s, with the keccak check, the browser/chain shape cross-check and `evaluatorPinned()` all true. Nothing is signed and nothing is written at any point — unsigned `eth_call`s only, so it works with no wallet at all. The simulator is tested against the official TAP-02 vectors plus Split3's own 32,768-vector sweep (`frontend/test/tap02.test.mjs`, 342 assertions), and the transport and every refusal path are covered by `frontend/test/prove.test.mjs` (58).
+**It ran, live, on 2026-11-29** against the demo link `pago-261129-demo01`: **32,768 of 32,768 transitions match, 0 disagreements**, 33 round trips in 284s, with the keccak check, the browser/chain shape cross-check and `evaluatorPinned()` all true. Nothing is signed and nothing is written at any point — unsigned `eth_call`s only, so it works with no wallet at all. The simulator is tested against the official TAP-02 vectors plus Split3's own 32,768-vector sweep (`frontend/test/tap02.test.mjs`, 342 assertions), and the transport and every refusal path are covered by `frontend/test/prove.test.mjs` (98 — including AmountAtLeast's full 1,024-vector sweep against the chain-recorded netlist fixture, whose keccak is re-checked against the config's recorded hash by a `cast keccak`-verified implementation).
 
 ## Security
 
@@ -426,9 +438,10 @@ forge test
 - `PagoRuleTest`: the master-prompt rules (terms consent, circuit identity, the live implementation check, every processor fault falling back instead of freezing)
 - `PagoInvariantTest` + `PagoFuzzTest`: conservation (payouts + fee == credited, balance ≥ owed, status never backward; 128,000 interleaved calls)
 - `Split3Test`: the exhaustive circuit check; plus the TAP-02 reference evaluator's own suite
+- `AmountAtLeastTest`: all 1,024 amount vectors against the plain `steps >= 500` statement (the second circuit, live on testnet as circuit 2 and taped out on mainnet)
 - Fork suites prove the Tier-2 and Phase-0 claims against real X Layer mainnet state
 
-**150+ tests, 0 failed** (final source run 2026-11-28: whole `forge test` 165/165 including the fork suites; record in [RESEARCH §26.1](docs/RESEARCH.md) and §17). The local suites need no network.
+**150+ tests, 0 failed** (latest source run 2026-12-01: whole `forge test` 174/174 including the fork suites; earlier record in [RESEARCH §26.1](docs/RESEARCH.md) and §17). The local suites need no network.
 
 Frontend and browser tests:
 
@@ -440,7 +453,7 @@ npx playwright test --project=smoke   # mocked chain, no egress
 npx playwright test --project=testnet # read-only live checks, dispatched manually only
 ```
 
-**What the tests do not prove:** no wallet signing is automated (approvals stay human, see `e2e/TESTNET.md` Journey D). The scripted journey has run (twelve transactions across deploy and both payer paths, deltas summing to zero, [§17](docs/RESEARCH.md)), and the browser journey has run on mainnet with real wallets (see gasless evidence above; record in [§16](docs/RESEARCH.md)).
+**What the tests do not prove:** no wallet signing is automated (approvals stay human, see `e2e/TESTNET.md` Journey D). The scripted journey has run (twelve transactions across deploy and both payer paths, deltas summing to zero, [§17](docs/RESEARCH.md)), the amount-threshold journey has run the same way (2026-12-01: eight transactions across both payer paths and both claims, deltas summing to zero, [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md)), and the browser journey has run on mainnet with real wallets (see gasless evidence above; record in [§16](docs/RESEARCH.md)).
 
 ## The frontend
 
@@ -469,8 +482,8 @@ npx playwright test --project=testnet # read-only live checks, dispatched manual
 7. **See a rejection.** Pay less than the invoice, or pay an expired link: the transfer is refused or fully returned, the link stays `OPEN`, the payer loses only gas.
 8. **Check the pin yourself.**
    - Mainnet: `cast call 0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0 "evaluatorPinned()(bool)" --rpc-url https://rpc.xlayer.tech` → `true`
-   - Testnet: `cast call 0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c "evaluatorPinned()(bool)" --rpc-url https://testrpc.xlayer.tech` → `true` (against the MOCK stand-ins, which is why the page says "testnet pin reference is the MOCK stand-in; mainnet uses the recorded TapeOut references")
-9. **Prove the rules yourself — no wallet needed.** On any pay card press *Prove the rules*, or open `xlayer.html#prove/<linkId>` directly. The card shows the processor address (linked to its OKX/OKLink page), the circuit id and shape, the netlist hash and the live pin verdict, then **Prove all 32,768 vectors** replays the whole circuit in the browser against the live processor: *"32,768 of 32,768 transitions match on X Layer mainnet."* about five minutes later (284s measured on 2026-11-29). A run you stop says only how far it got and claims nothing else.
+   - Testnet: `cast call 0x51758C07fCe03F75F767B0AD7d279de2334e8396 "evaluatorPinned()(bool)" --rpc-url https://testrpc.xlayer.tech` → `true` (against the MOCK stand-ins, which is why the page says "testnet pin reference is the MOCK stand-in; mainnet uses the recorded TapeOut references")
+9. **Prove the rules yourself — no wallet needed.** On any pay card press *Prove the rules*, or open `xlayer.html#prove/<linkId>` directly. The card shows the processor address (linked to its OKX/OKLink page), the circuit id and shape, the netlist hash and the live pin verdict, then **Prove all 32,768 vectors** replays the whole circuit in the browser against the live processor: *"32,768 of 32,768 transitions match on X Layer mainnet."* about five minutes later (284s measured on 2026-11-29). On a testnet link the same button reads **Prove all 1,024 vectors** — AmountAtLeast's entire input space — against the stand-in the testnet links are judged by. A run you stop says only how far it got and claims nothing else.
 
 ## Limits
 
@@ -491,7 +504,7 @@ npx playwright test --project=testnet # read-only live checks, dispatched manual
 
 **Reused from my earlier [Polaris](https://github.com/RaphaelC4/Polaris) project** (GenLayer StudioNet, committed 23–26 Oct 2026; a different chain, not part of this submission): the static, build-step-free frontend structure (hash routing, tabbed shell, `?flat=1` screenshot flag) and its CSS conventions (`.tiny`, `.mono`, `.pill`, `.net-k`, `html.flat`).
 
-**Written new for this submission:** the Pago contract and split-rule interface, the Split3 circuit and netlist, the X Layer frontend (page, ABI codec, receipts) and the test battery (unit, fuzz, invariant, mainnet-fork, browser e2e). No GenLayer code, calldata codec or dependency appears in this build.
+**Written new for this submission:** the Pago contract and split-rule interface, the Split3 and AmountAtLeast circuits and netlists, the X Layer frontend (page, ABI codec, receipts) and the test battery (unit, fuzz, invariant, mainnet-fork, browser e2e). No GenLayer code, calldata codec or dependency appears in this build.
 
 **Third-party code:** QR Code Generator by Kazuhiko Arase (MIT), vendored as `frontend/vendor/qrcode.js`; Satoshi by Indian Type Foundry, self-hosted `.woff2` under the [Fontshare licence](https://www.fontshare.com/licenses/itf-ffl) (see `frontend/fonts/README.md`).
 

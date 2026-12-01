@@ -24,7 +24,7 @@
    payer needs no OKB at all and whoever submits it pays. A rejection the
    chain makes is surfaced, never papered over. */
 
-import { XLAYER } from "./config.js?v=20261121b";
+import { XLAYER } from "./config.js?v=20261201a";
 import {
   SEL,
   GET_LINK_TYPES,
@@ -587,13 +587,28 @@ function paymentRulesMarkup(link, policy) {
     : "Live enforcement state unavailable; payment is paused until it can be read";
   const processor = CHAIN_ID === 196 ? NET.processor : NET.processorStandIn;
   const processorLabel = CHAIN_ID === 196 ? "Processor" : "Processor (EVM stand-in, not hardware)";
-  const circuitId = CHAIN_ID === 196 ? ` · circuit ${NET.circuitId}` : " · Split3 circuit";
+  const circuitId = ` · circuit ${NET.circuitId}`;
   const testnetReferences = CHAIN_ID === 1952
     ? `<p class="rule-note">Circuit beacon (MOCK): <span class="mono">${esc(NET.circuitBeaconMock)}</span>. testnet pin reference is the MOCK stand-in; mainnet uses the recorded TapeOut references.</p>`
     : "";
+  /* What the circuit judges differs per network, so the card says what THIS
+     network's circuit does — never the other one's rule: mainnet runs
+     Split3 (circuit 1: the shares must total 100%), testnet runs
+     AmountAtLeast (circuit 2: the payment must reach the threshold). The
+     threshold is derived from config's circuit metadata (thresholdSteps ×
+     step), never typed into the copy, so the sentence cannot drift from
+     the netlist the chain serves. */
+  const amountRule = CHAIN_ID !== 196;
+  const threshold = BigInt(XLAYER.amountAtLeast.step) * BigInt(XLAYER.amountAtLeast.thresholdSteps);
+  const ruleSentence = amountRule
+    ? `Checks whether the payment reaches ${fmt(threshold)} ${esc(TOKEN_LABEL)} — the amount circuit's threshold (${esc(NETWORK_LABEL)}${circuitId}).`
+    : `Checks whether the three rule shares total 100% (${esc(NETWORK_LABEL)}${circuitId}).`;
+  const checkedBy = amountRule
+    ? "Checked by the AmountAtLeast circuit when the payment is made — the amount selects the table, never the shares."
+    : "Checked by the Split3 circuit when the payment is made.";
   return `<section class="pay-rule-card" aria-label="Payment rule and fallback details">
-    <div class="pay-rule-title"><span>Before you pay</span><span class="rule-tag">Split3 rule</span></div>
-    <div class="pay-rule-row"><b>Rule table</b><div>Checks whether the three rule shares total 100% (${esc(NETWORK_LABEL)}${circuitId}).<div class="rule-share-list">${splitRowsMarkup(link.ruleSplit, link.creator)}</div><span class="rule-note">Checked by the Split3 circuit when the payment is made.</span><span class="rule-note">Netlist hash · <span class="mono">${esc(link.netlistHash)}</span></span><span class="rule-note">${processorLabel} · <span class="mono">${esc(processor || "Address unavailable")}</span></span>${testnetReferences}</div></div>
+    <div class="pay-rule-title"><span>Before you pay</span><span class="rule-tag">${amountRule ? "Amount rule" : "Split3 rule"}</span></div>
+    <div class="pay-rule-row"><b>Rule table</b><div>${ruleSentence}<div class="rule-share-list">${splitRowsMarkup(link.ruleSplit, link.creator)}</div><span class="rule-note">${checkedBy}</span><span class="rule-note">Netlist hash · <span class="mono">${esc(link.netlistHash)}</span></span><span class="rule-note">${processorLabel} · <span class="mono">${esc(processor || "Address unavailable")}</span></span>${testnetReferences}</div></div>
     <div class="pay-rule-row"><b>Default table</b><div><div class="rule-share-list">${splitRowsMarkup(link.defaultSplit, link.creator)}</div><span class="rule-note">Applies whenever the check does not pass.</span></div></div>
     <div class="pay-rule-row"><b>Cap</b><div><strong>${fmt(cap)} ${esc(TOKEN_LABEL)}</strong><span class="rule-note">${esc(enforcement)}</span></div></div>
     <p class="rule-fallback">If the rule check fails at payout time — or the circuit cannot be reached — this default table applies instead, so the link can never freeze.</p>
@@ -1869,10 +1884,12 @@ async function renderProve(id) {
 
   const link = res.link;
   /* Which processor and which circuit: mainnet's recorded TapeOut shell and
-     its Split3 #1; testnet's labelled EVM stand-in, whose Split3 is also
-     circuit 1. Never the stale split3 block in config. */
+     its Split3 at circuit 1; testnet's labelled EVM stand-in and the
+     amount-threshold circuit at id 2. Both come from config, so the page
+     can never name a circuit its deployment does not serve. Never the
+     stale split3 block in config. */
   const processor = CHAIN_ID === 196 ? NET.processor : NET.processorStandIn;
-  const circuitId = CHAIN_ID === 196 ? NET.circuitId : 1;
+  const circuitId = NET.circuitId;
 
   /* The amount line is printed in the link's own token — same dance
      renderPay does — so decimals are never borrowed from another asset. */
@@ -1892,11 +1909,12 @@ async function renderProve(id) {
 
   const sequential = pre ? pre.nState > 0 : null;
   const split3 = pre && pre.nIn === 15 && pre.nOut === 1 && pre.nState === 0;
+  const amountAtLeast = pre && pre.nIn === 10 && pre.nOut === 1 && pre.nState === 0 && pre.gateCount === 16;
   const tag = !pre
     ? ""
     : sequential
       ? `<span class="prove-tag warn">sequential circuit</span>`
-      : `<span class="prove-tag ok">${split3 ? "Split3 · " : ""}combinational</span>`;
+      : `<span class="prove-tag ok">${split3 ? "Split3 · " : amountAtLeast ? "AmountAtLeast · " : ""}combinational</span>`;
 
   /* Vectors that would be enumerated — only when the page would actually
      enumerate them: a sequential circuit has no input-vector count to give
@@ -2430,6 +2448,19 @@ function paintStatic() {
      on: a mainnet build must never read "Demo on X Layer testnet". */
   const safety = $("#footerSafetyNote");
   if (safety) safety.textContent = `${CHAIN_ID === 196 ? NETWORK_LABEL : `Demo on ${NETWORK_LABEL}`} — check the contract address on the explorer before you pay.`;
+
+  /* The create form's fallback paragraph names the circuit THIS network
+     runs — mainnet's Split3 checks the rule table's 100% sum, testnet's
+     AmountAtLeast checks the credited amount against the threshold — never
+     the other network's rule (same rule as the pay card's rule sentence).
+     The static HTML carries the testnet wording because testnet is the
+     public default (the chainId comment at the top of this file). */
+  const fallbackCopy = $("#splitFallbackCopy");
+  if (fallbackCopy) {
+    fallbackCopy.textContent = CHAIN_ID === 196
+      ? "The Split3 circuit checks the rule table when the payment is made"
+      : "The AmountAtLeast circuit checks the credited amount against the threshold when the payment is made";
+  }
 }
 
 /* One boot read: fee, allowlist, clock. It also drives the connection dot,

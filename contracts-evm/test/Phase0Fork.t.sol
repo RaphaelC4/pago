@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Test, console} from "forge-std/Test.sol";
 import {IRuleProcessor} from "../src/IRuleProcessor.sol";
 import {Pago} from "../src/Pago.sol";
-import {Split3} from "../src/circuits/Split3.sol";
+import {AmountAtLeast} from "../src/circuits/AmountAtLeast.sol";
 import {MockToken} from "./mocks/MockToken.sol";
 
 interface ITapeFactory {
@@ -298,9 +298,9 @@ contract Phase0ForkTest is Test {
 
     /// Tier 2, de-risked on the fork before a cent is spent: create a
     /// processor through the REAL factory (cheatcode-funded BEM, nothing
-    /// broadcast), mint a transistor, tape out the real Split3 netlist, then
-    /// deploy Pago against references recorded offchain from THAT processor
-    /// and prove it pins and the rule table pays - exactly what
+    /// broadcast), mint a transistor, tape out the real AmountAtLeast netlist,
+    /// then deploy Pago against references recorded offchain from THAT
+    /// processor and prove it pins and the rule table pays - exactly what
     /// `deploy to mainnet tier 2` would do with real funds.
     ///
     /// Honest outcomes, in order:
@@ -316,7 +316,7 @@ contract Phase0ForkTest is Test {
     ///   * hard failures (must never be hidden): the embedded beacon has no
     ///     code or does not answer implementation(), Pago does not pin, or
     ///     the real taped-out circuit does not make the rule table pay.
-    function test_realFactoryProcessorTapesOutSplit3AndPaysTheRuleTable() public {
+    function test_realFactoryProcessorTapesOutAmountAtLeastAndPaysTheRuleTable() public {
         vm.deal(alice, 10 ether);
         deal(BEM, alice, 1_000_000_000); // 10 BEM at 8 decimals - cheatcode money, never real
 
@@ -389,21 +389,21 @@ contract Phase0ForkTest is Test {
         console.log("circuit impl has circuitInfo(uint256):", _hasSelector(implCode, "circuitInfo(uint256)"));
         console.log("circuit impl has tapeout(bytes,uint32,uint32):", _hasSelector(implCode, "tapeout(bytes,uint32,uint32)"));
 
-        // ── stages 2 + 3: tape out the real Split3, minting first only if
-        // the tapeout gate demands it ────────────────────────────────────────
+        // ── stages 2 + 3: tape out the real AmountAtLeast, minting first
+        // only if the tapeout gate demands it ───────────────────────────────
         // Tapeout is attempted first: if the current factory gates it behind
         // a transistor, the revert says so and we mint then retry; if the
         // gate changed (or the creator is pre-credited), minting is
         // pointless. Every blocked stage is a logged UNSUPPORTED outcome,
         // never a bare revert.
-        (bool ok, uint256 circuitId) = _tapeOutSplit3(circuits);
+        (bool ok, uint256 circuitId) = _tapeOutAmountAtLeast(circuits);
         if (!ok) {
             console.log("first tapeout attempt did not succeed - trying the transistor mint, then retrying once");
             if (!_mintTransistor(transistors)) {
                 console.log("UNSUPPORTED: no way to mint the transistor that tapeout may require");
                 return;
             }
-            (ok, circuitId) = _tapeOutSplit3(circuits);
+            (ok, circuitId) = _tapeOutAmountAtLeast(circuits);
             if (!ok) {
                 console.log("UNSUPPORTED: tapeout still does not succeed after the mint");
                 return;
@@ -437,8 +437,8 @@ contract Phase0ForkTest is Test {
     }
 
     /// Stage 2: mint the transistors that gate `tapeout` (ERC-1155 id 0 -
-    /// the gate wants ONE HELD PER GATE of the netlist: Split3 has 104
-    /// NANDs, so 104 are minted here). The role was assigned by capability
+    /// the gate wants ONE HELD PER GATE of the netlist: AmountAtLeast has
+    /// 16 NANDs, so 16 are minted here). The role was assigned by capability
     /// (_discoverRoles), so the fee reads below hit the real mint surface;
     /// both mint routes (native value as some processors charge, no value
     /// + BEM allowance as section 13 says) are attempted under try/catch.
@@ -469,10 +469,11 @@ contract Phase0ForkTest is Test {
 
         // Tapeout's gate, observed on this factory: its revert carries
         // (account, held, required, 0) with required = the netlist's gate
-        // count - Split3 has 104 NANDs, so 104 transistors of id 0 must be
-        // held, not just one (the Phase 0 probe used a 1-gate netlist and
-        // saw required = 1, which is why the docs used to say "one").
-        uint256 required = Split3.NAND_COUNT;
+        // count - AmountAtLeast has 16 NANDs, so 16 transistors of id 0
+        // must be held, not just one (the Phase 0 probe used a 1-gate
+        // netlist and saw required = 1, which is why the docs used to say
+        // "one").
+        uint256 required = AmountAtLeast.NAND_COUNT;
         ITransistors tr = ITransistors(transistors);
         vm.startPrank(alice);
         IBem(BEM).approve(transistors, type(uint256).max);
@@ -502,14 +503,15 @@ contract Phase0ForkTest is Test {
         return true;
     }
 
-    /// Stage 3: tape out the real Split3 netlist through the factory-made
-    /// processor, then check the processor serves those exact bytes back
-    /// (rule 5 reads them at createLink) and reports the real TAP-02 shape.
-    /// `TAPEOUT_FEE()` is probed first for the same reason as the transistors
-    /// surface: a call that does not answer is a logged stage outcome.
-    function _tapeOutSplit3(address circuits) internal returns (bool, uint256) {
-        console.log("stage 3: tape out the real Split3 netlist");
-        bytes memory nl = Split3.netlist();
+    /// Stage 3: tape out the real AmountAtLeast netlist through the
+    /// factory-made processor, then check the processor serves those exact
+    /// bytes back (rule 5 reads them at createLink) and reports the real
+    /// TAP-02 shape. `TAPEOUT_FEE()` is probed first for the same reason as
+    /// the transistors surface: a call that does not answer is a logged
+    /// stage outcome.
+    function _tapeOutAmountAtLeast(address circuits) internal returns (bool, uint256) {
+        console.log("stage 3: tape out the real AmountAtLeast netlist");
+        bytes memory nl = AmountAtLeast.netlist();
         console.log("netlist bytes:", nl.length);
         (bool okFee, bytes memory retFee) = circuits.staticcall(abi.encodeWithSignature("TAPEOUT_FEE()"));
         if (!okFee || retFee.length != 32) {
@@ -523,7 +525,7 @@ contract Phase0ForkTest is Test {
         uint256 circuitId;
         bool taped;
         vm.startPrank(alice);
-        try ci.tapeout{value: tapeoutFee}(nl, Split3.N_IN, Split3.N_OUT) returns (uint256 id_) {
+        try ci.tapeout{value: tapeoutFee}(nl, AmountAtLeast.N_IN, AmountAtLeast.N_OUT) returns (uint256 id_) {
             circuitId = id_;
             taped = true;
         } catch (bytes memory reason) {
@@ -540,16 +542,18 @@ contract Phase0ForkTest is Test {
         IRuleProcessor rp = IRuleProcessor(circuits);
         assertEq(keccak256(rp.netlist(circuitId)), keccak256(nl), "processor must serve the netlist we taped out");
         (uint32 nIn, uint32 nOut,,) = rp.circuitInfo(circuitId);
-        assertEq(uint256(nIn), uint256(Split3.N_IN), "15 inputs");
-        assertEq(uint256(nOut), uint256(Split3.N_OUT), "1 output");
+        assertEq(uint256(nIn), uint256(AmountAtLeast.N_IN), "10 inputs");
+        assertEq(uint256(nOut), uint256(AmountAtLeast.N_OUT), "1 output");
         return (true, circuitId);
     }
 
     /// Stages 4 and 5 of the Tier 2 test: deploy Pago against the four
     /// references recorded for THIS processor, assert the live two-leg check
-    /// passes, then create -> pay -> claim a link whose rule table the REAL
-    /// taped-out Split3 circuit must select (event `usedRuleSplit = true`)
-    /// and whose seats must be paid to the unit.
+    /// passes, then create -> pay -> claim a link at EXACTLY the $500
+    /// threshold, whose rule table the REAL taped-out AmountAtLeast circuit
+    /// must select (event `usedRuleSplit = true` - the boundary case: 500
+    /// steps passes, 499 would not) and whose seats must be paid to the
+    /// unit.
     function _deployAndProveRuleTable(address circuits, uint256 circuitId, Refs memory refs) internal {
         // ── stage 4: deploy Pago against the recorded references ─────────────
         MockToken token = new MockToken("Fork USD", "fkUSD", 6);
@@ -569,7 +573,7 @@ contract Phase0ForkTest is Test {
         vm.prank(creator);
         p.createLink(
             "factory-rule",
-            1_000_000,
+            500_000_000, // $500 exactly: 500 steps -> the circuit's boundary yes
             address(token),
             "Tier 2 fork proof: real factory processor",
             0,
@@ -577,25 +581,26 @@ contract Phase0ForkTest is Test {
             _split(payee, seat1, seat2, 15, 3, 2)
         );
 
-        token.mint(payer, 1_000_000);
+        token.mint(payer, 500_000_000);
         vm.startPrank(payer);
-        token.approve(address(p), 1_000_000);
-        p.pay("factory-rule", 1_000_000, p.termsHash("factory-rule"));
+        token.approve(address(p), 500_000_000);
+        p.pay("factory-rule", 500_000_000, p.termsHash("factory-rule"));
         vm.stopPrank();
 
         // The claim event itself must record which table paid: the RULE
         // table, chosen by the REAL taped-out circuit answering yes to
-        // 15+3+2 = 100%. Seat percentages: 75/15/10 of the 995,000 payout.
+        // "amount >= $500" (and to 15+3+2 = 100% on the contract's side).
+        // Fee 0.5% = 2,500,000; payout 497,500,000 split 75/15/10.
         bytes32 key = p.linkKeyOf("factory-rule");
         vm.expectEmit(true, true, true, true);
-        emit Pago.LinkClaimed(key, 995_000, 5_000, true);
+        emit Pago.LinkClaimed(key, 497_500_000, 2_500_000, true);
         vm.prank(relayer);
         p.claim("factory-rule");
 
-        assertEq(token.balanceOf(payee), 746_250, "rule seat 1: 75% - the real circuit said yes");
-        assertEq(token.balanceOf(seat1), 149_250, "rule seat 2: 15%");
-        assertEq(token.balanceOf(seat2), 99_500, "rule seat 3: 10%");
-        assertEq(token.balanceOf(makeAddr("fee")), 5_000, "the 0.5% fee");
+        assertEq(token.balanceOf(payee), 373_125_000, "rule seat 1: 75% - the real circuit said yes");
+        assertEq(token.balanceOf(seat1), 74_625_000, "rule seat 2: 15%");
+        assertEq(token.balanceOf(seat2), 49_750_000, "rule seat 3: 10%");
+        assertEq(token.balanceOf(makeAddr("fee")), 2_500_000, "the 0.5% fee");
         console.log("rule table paid through the real factory circuit");
     }
 
@@ -811,7 +816,7 @@ contract Phase0ForkTest is Test {
     /// the fee is an ERC-20 BEM transferFrom, NOT msg.value (section 13), so
     /// no native value can ever satisfy it. Phase 0's UNSUPPORTED conclusion
     /// was the wrong cause; the satisfiable path - approve BEM, send no
-    /// value - is proven in `test_realFactoryProcessorTapesOutSplit3AndPaysTheRuleTable`
+    /// value - is proven in `test_realFactoryProcessorTapesOutAmountAtLeastAndPaysTheRuleTable`
     /// above.
     ///
     /// Evidence gathered in Phase 0:

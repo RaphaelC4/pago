@@ -58,25 +58,121 @@ in [`docs/BUG-HISTORY.md`](BUG-HISTORY.md).
 
 ## Testnet (chain 1952)
 
-### Current deployment (2026-11-28, receive-fix source)
+### Current deployment (2026-12-01, amount-threshold build)
 
-Redeployed 2026-11-28 from the receive-fix source and exercised end to end
-([RESEARCH §26](RESEARCH.md)):
+Deployed 2026-12-01 from `script/Deploy.s.sol` with the amount-threshold
+build — on this network Pago judges **circuit 2 (AmountAtLeast)** — and
+exercised end to end the same day by `script/testnet-exercise.ps1`:
 
-- Pago `0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c`, pinned with `PAGO_PROCESSOR_CODEHASH=0x250c2eab…108b`
-- pUSD **(MOCK)** `0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed`, processor stand-in **(EVM, not hardware)** `0xDEe9cA1a79878A70e0aBAE2180bd898D7384Ea09`, mock circuit beacon **(MOCK)** `0xd712BBA75788813a32ccb7086D01c00C33281797`
-- The testnet pin reference is the MOCK stand-in; mainnet uses the recorded TapeOut references. The page never says a bare "pinned".
-- **Leg A (receive path):** create `0xef3429fc…` → pay `0xbf9b7400…` → `0x4c3563e0…` → claim `0x68f71395…`. **Leg B (ordinary path):** create `0xf80786d6…`, pay `0xc3d54d47…`, claim `0xe002be56…`. Payer deltas sum to **0**. `evaluatorPinned()` true, feeBps 50, feeAccount `0x3f1004AA…2FC4`.
+| Item | Value |
+|---|---|
+| **Pago (current)** | `0x51758C07fCe03F75F767B0AD7d279de2334e8396`, deployed 2026-12-01 |
+| Deploy tx | `0x2116f09e876aa8033ee64c7c58c4649b7a2b8ccb1348e86fe20315524c5a7b69` (block 47,697,578) |
+| Pin reference | `PAGO_PROCESSOR_CODEHASH=0xf488a12b3d3953d21643db18d27779dfa82c31d0ad2fa1ad51240aa077018119` — the MOCK stand-in's own runtime-code keccak, computed offline before the deploy and re-read equal on chain after it — with `PAGO_CIRCUIT_ID=2` |
+| `evaluatorPinned()` | `true` — **MOCK-pinned**: leg 1 is the stand-in's codehash, not TapeOut hardware. Mainnet uses the recorded TapeOut references; the page never says a bare "pinned". |
+| Processor stand-in | `0x035E3638a05a70CB32FA831be985DdFfb6CD8505` **(EVM, not hardware)**, 2,664 bytes, tx `0x28744341…8399` — serves Split3 as circuit 1 and AmountAtLeast as circuit 2 (`nextId()==3`) |
+| Mock circuit beacon | `0x6E2B1D5734Fc196345E6DD9004b872D3cf3B01BA` **(MOCK)**, 240 bytes, tx `0x480e9b75…5ce` |
+| pUSD **(MOCK)** | `0xFC3386c013C3de99aFB6Bcb777DcF1Cc5d6C97ed` (unchanged) |
+| Circuit 2 read-backs | `circuitId()==2`, `circuitInfo(2) = (10 inputs, 1 output, 0 state, 16 NANDs)`, netlist 112 bytes, keccak `0x75bb900dfccf1f7ab81531ca661fbb92f54367e27f445a4bbc2facc0cd5afcae` |
+| Pago runtime | 15,417 bytes; `receiveWithAuthorization` (`0x88b7ab63`) present, superseded selector (`0xcf092995`) absent |
+| Deploy gas | ≈0.00027 OKB for the run |
+
+**Exercise (2026-12-01) — same sound rule table on both links, only the
+amount differs.** Both links carried the default `20/0/0` and the rule
+`10/6/4` (50/30/20, sums to 20 steps on both), so the table's own
+soundness was not the variable — the amount circuit alone selected or
+rejected it:
+
+- **Leg A `pago-261201-212835-a`** — 500,000,000 (500.00, exactly the
+  threshold), ordinary payer path: create `0x6348f9e5…588` → approve
+  `0x9b9e7d4a…70a5` → pay `0x4c3e2fa0…e5400` → claim `0x349263fc…373c284`.
+  AmountAtLeast passed at 500 steps → **rule table paid**: payee
+  248,750,000 of the 497,500,000 post-fee pool (10 of 20 steps).
+- **Leg B `pago-261201-212835-b`** — 400,000,000 (400.00, 100 steps
+  under), gasless path (payer signed off-chain, payee submitted): create
+  `0x3035d6f2…5fccf` → `payWithAuthorization` `0xf5acc197…dd8c3` → claim
+  `0x49bf2c9d…5379fcd`. 400 < 500 → **default table paid**: payee the
+  whole 398,000,000 post-fee pool.
+
+Verification: mint `0xaa3b0899…de0` (2,000.00 pUSD) → payee
+**+646,750,000** (= 248,750,000 + 398,000,000), deployer −646,750,000,
+Pago held 0, every delta sums to 0 — script PASS in `pinned` mode. Each
+claim's own event records which table paid (`usedRuleSplit` true on leg A,
+false on leg B), and the live e2e reads those events back through the page
+(`e2e/specs/testnet/xlayer.testnet.spec.mjs`).
 
 ### Earlier testnet runs (superseded)
 
+- `0x97266FBc85CD4AC33dF1A55154eF1Cb55465E23c` (2026-11-28 receive-fix
+  source; links `pago-261128-131739-a` / `-b`) — exercised end to end
+  ([RESEARCH §26](RESEARCH.md)): **leg A (receive path)** create
+  `0xef3429fc…` → pay `0xbf9b7400…` → `0x4c3563e0…` → claim
+  `0x68f71395…`; **leg B (ordinary path)** create `0xf80786d6…`, pay
+  `0xc3d54d47…`, claim `0xe002be56…`. Payer deltas sum to 0,
+  `evaluatorPinned()` true (MOCK stand-in `0xDEe9cA1a…`, beacon
+  `0xd712BBA7…`), feeBps 50, feeAccount `0x3f1004AA…2FC4`.
 - `0xa65118a1…` (links `pago-261125-020108-a` / `-b`) is the **selector post-fix proof** (rule-6 claim paid from the rule table, the other leg from the default; payee +1,492,500, payer −1,492,500, contract kept 0).
 - `0xA4AA0B19…17bfF` is the **failure-path proof** (both claims fell to the default split).
 - `0x36d212b8…` is history only: both sides shared the old `uint64` shape and only agreed with each other.
 
 Where each copy came from, with deploy txs and codehashes:
 [`docs/RESEARCH.md`](RESEARCH.md) §10–§15 (rule-6 fixes),
-§18 (pin investigation), §26.3 (the current deploy).
+§18 (pin investigation), §26 (the 2026-11-28 deploy); the 2026-12-01
+deploy and exercise are recorded in this file above, with the exercise
+reproducible via `contracts-evm/script/testnet-exercise.ps1`.
+
+---
+
+## Mainnet — circuit 2 taped out (2026-12-02)
+
+Under the amendment phrase `deploy to mainnet circuit 2` (recorded in
+[MASTER_PROMPT](MASTER_PROMPT.md) as a 2026-12-01 amendment, given in full
+as a whole message on 2026-12-02), **AmountAtLeast was taped out on our
+mainnet processor as circuit 2**. Both circuits now sit on the same
+mainnet hardware — Split3 as circuit 1, AmountAtLeast as circuit 2.
+
+Scope deliberately **not** taken: the page stays on the current mainnet
+Pago (`0xE0cB4eef…`, which judges Split3 as circuit 1), the demo link
+`pago-261129-demo01` is untouched, and `config.js` is untouched. The
+phrase also covered the Pago that would judge circuit 2
+(`PAGO_CIRCUIT_ID=2`); that leg was **not sent** — it awaits a separate
+instruction.
+
+**Cost: ≈$0.20 actual** — 0.01 BEM ($0.084 at $8.41/BEM) + 0.001307875660393783
+OKB ($0.114 at $86.76/OKB, of which 0.0013 is the tape-out fee, the rest
+gas for three transactions). Nothing was bought: the deployer's existing
+balances covered it (BEM 0.022 → 0.012, OKB 0.008294 → 0.006986).
+
+Transactions (deployer `0x3f1004AA…2FC4`, chain 196, 2026-12-02):
+
+| Step | Tx | Block |
+|---|---|---|
+| approve exactly 0.01 BEM → transistors | `0x1d3c6ea0bdd5002475fbd5b754d5b84256faf29c2654a275151de7cc42c11fed` | 77,397,097 |
+| mint 16 × id-0 transistors (0.01 BEM; gate price 0, flat protocol fee) | `0x58adeb6a6dd60084a86fdb68197f73096ca2a698c3daa91580861afeb177d64e` | 77,397,119 |
+| `tapeout(112-byte AmountAtLeast netlist, 10, 1)` with 0.0013 OKB fee | `0x6d1f890c84c6fe25a1e950e83bc48757f94e3b2a051507cfb4508616130f2454` | 77,397,200 |
+
+Read-backs, all live on chain 196 after the tape-out:
+
+- `circuitInfo(2)` = **(10, 1, 0, 16)** — 10 inputs, 1 output, 0 state, 16 NANDs
+- `netlist(2)` is byte-identical to the netlist fixture (programmatically
+  compared), keccak `0x75bb900d…afcae` — the same hash `config.js` records
+- `nextId()` = **2** — note: on this implementation `nextId()` is the
+  circuit *count*, not the next id to be assigned (processor #340, which
+  holds exactly circuit 1, also answers 1); it reads 2 now that two
+  circuits exist
+- transistor balance = 0 — 16 minted, 16 burned, one per NAND
+- processor shell codehash unchanged: `0x8c799a18…db545` (tape-out writes
+  state behind the proxy, never the shell)
+
+Gotcha for the record: the live `tapeout` selector is
+`tapeout(bytes,uint32,uint32)` — `tapeout(bytes,uint256,uint256)` reverts
+at gas estimation (the tier-2 run log and `ForkPin.t.sol` both use the
+uint32 form).
+
+The fork rehearsal that predicted this exact sequence (mint → tape-out →
+read-backs, id 2) is `contracts-evm/test/ForkPin.t.sol`
+`_tapeOutAmountAtLeast()`; read-only pre-checks and reads use `cast call`
+against `https://rpc.xlayer.tech`.
 
 ---
 

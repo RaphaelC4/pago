@@ -1,35 +1,44 @@
-# Pago on X Layer testnet — deploy, then settle two real invoices end to end.
+# Pago on X Layer testnet — settle two real invoices end to end against the
+# amount-threshold circuit (AmountAtLeast, circuit id 2).
 #
 # What it proves, on chain 1952, with real transactions:
 #
-#   leg A  the ordinary payer path   create -> approve -> pay -> claim
-#                                    rule split VALID (10+6+4 = 20 steps)
-#   leg B  the gasless payer path    create -> off-chain EIP-3009 signature ->
-#                                    a *third party* submits it and pays the gas
-#                                    -> claim
-#                                    rule split INVALID (10+8+5 = 23 steps)
+#   leg A  the ordinary payer path   create ($500.00) -> approve -> pay -> claim
+#                                    500 steps is exactly the threshold, so the
+#                                    circuit answers 1 -> the rule table pays
+#   leg B  the gasless payer path    create ($400.00) -> off-chain EIP-3009
+#                                    signature -> a *third party* submits it
+#                                    and pays the gas -> claim
+#                                    100 steps under the threshold, so the
+#                                    circuit answers 0 -> the default table
 #
-# Which table each claim pays is decided by rule 6's LIVE check (the master
-# prompt's "verify both at claim"): `claim` re-runs the two-leg check inside
-# the same transaction and only asks the circuit when it passes.
+# Both links carry the SAME sound rule table (10+6+4 = 20 steps, 50/30/20).
+# The circuit judges the amount, never the shares, so the amount is the one
+# variable that picks the table - the same pair of claims test/PagoRule.t.sol
+# proves locally (test_claimUsesTheRuleSplitWhenTheHardwareAccepts and
+# test_claimFallsBackWhenTheHardwareRejects), settled here with real money.
+# Which table each claim pays is further gated by rule 6's LIVE check (the
+# master prompt's "verify both at claim"): `claim` re-runs the two-leg check
+# inside the same transaction and only asks the circuit when it passes.
 #
 # This script reads evaluatorPinned() and BRANCHES its expectations - it
 # never assumes which deploy it is talking to:
 #
 #   PINNED   the MOCK-pinned testnet copy: leg 1's reference is the MOCK
-#            stand-in's own codehash, so the check passes and the rule path
-#            pays live. (Mainnet uses the recorded TapeOut references.)
-#              leg A rule table pays: payee 497,500 + fee seat 497,500
-#              leg B falls back:      payee 995,000 (its 10/8/5 = 23 steps)
-#              payee    +1,492,500
-#              deployer -1,492,500  (two 1,000,000 payments + 497,500 rule
-#                                    seat + 2 x 5,000 fees collected)
+#            stand-in's own codehash, so the check passes and the circuit
+#            is asked. (Mainnet uses the recorded TapeOut references.)
+#              leg A ($500) rule table pays: payee 248,750,000 (50%) and
+#                                    deployer seats 149,250,000 + 99,500,000
+#              leg B ($400) default:      payee 398,000,000
+#              payee    +646,750,000
+#              deployer -646,750,000  (900,000,000 paid + 248,750,000 rule
+#                                    seat + 4,500,000 fees collected)
 #
 #   UNPINNED the honest failure-path copy: leg 1's reference is the recorded
 #            TapeOut shell, which the stand-in can never match, so the check
 #            fails and BOTH legs settle through the DEFAULT table:
-#              payee    +1,990,000  (995,000 default x 2)
-#              deployer -1,990,000  (two 1,000,000 payments + 2 x 5,000 fees;
+#              payee    +895,500,000  (497,500,000 + 398,000,000)
+#              deployer -895,500,000  (900,000,000 paid + 4,500,000 fees;
 #                                    no rule seat while unpinned)
 #
 #   in both modes: Pago holds exactly what it held before, and the three
@@ -291,8 +300,9 @@ Write-Host ("  changeDetector {0}  (behaviour evidence only - never what sets th
 
 # ── 3. fund the payer with test tokens ─────────────────────────────────────
 
-$Amount = 1000000            # 1.00 pUSD, 6 decimals
-$Mint = 10000000             # 10.00 pUSD to play with
+$AmountA = 500000000         # 500.00 pUSD - exactly the circuit's threshold
+$AmountB = 400000000         # 400.00 pUSD - 100 steps under it
+$Mint = 2000000000           # 2,000.00 pUSD: both payments (900.00) plus slack
 $FeeBps = [int](Call "fee bps" { cast call $Pago "feeBps()(uint256)" })
 
 Write-Host ("`nfunding the payer: mint {0} pUSD -> {1}" -f $Mint, $Deployer) -ForegroundColor Cyan
@@ -312,21 +322,24 @@ $IdA = "pago-$stamp-a"
 $IdB = "pago-$stamp-b"
 
 # The two preset split tables every link carries (contract rules 2 and 3):
-#   default — who always gets paid; shares must sum to exactly 20 steps (100%)
-#   rule    — the candidate the Split3 circuit judges at claim; its sum is the
-#             verdict, so 20 passes and 23 is rejected by the hardware
+#   default — who always gets paid; shares sum to exactly 20 steps (100%)
+#   rule    — the candidate the amount circuit judges at claim: sound
+#             (10+6+4 = 20 steps) on BOTH links, so only the amount can
+#             select or reject it — leg A's 500 steps pass, leg B's 400
+#             do not. The table's own soundness is deliberately not the
+#             variable here; the sum check is proven separately in
+#             test_claimFallsBackWhenTheRuleTableDoesNotSumTo100.
 # Both are passed to createLink as (address[3],uint8[3]) tuples.
 $Z = "0x0000000000000000000000000000000000000000"
 $DefSplit = '(["{0}","{1}","{2}"],[20,0,0])' -f $Payee, $Z, $Z          # payee 100%
-$RuleSplitOk = '(["{0}","{1}","{2}"],[10,6,4])' -f $Payee, $Deployer, $Deployer   # 20 steps: accepted
-$RuleSplitBad = '(["{0}","{1}","{2}"],[10,8,5])' -f $Payee, $Deployer, $Deployer  # 23 steps: rejected
+$RuleSplit = '(["{0}","{1}","{2}"],[10,6,4])' -f $Payee, $Deployer, $Deployer    # 50/30/20: sound on both links
 $CreateSig = "createLink(string,uint256,address,string,uint64,(address[3],uint8[3]),(address[3],uint8[3]))"
 
 # ── 4. leg A: the ordinary payer path ──────────────────────────────────────
 
 Write-Host "`nleg A - ordinary pay (payer sends the transaction)" -ForegroundColor Cyan
 Send-Tx "createLink $IdA" {
-    cast send $Pago $CreateSig $IdA $Amount $Token "live test: ordinary payer path" 0 $DefSplit $RuleSplitOk `
+    cast send $Pago $CreateSig $IdA $AmountA $Token "live test: ordinary payer path" 0 $DefSplit $RuleSplit `
         --account $PayeeAlias --rpc-url $Rpc --json
 } | Out-Null
 Send-Tx "approve" {
@@ -337,14 +350,14 @@ Send-Tx "approve" {
 $termsA = Call "termsHash($IdA)" { cast call $Pago "termsHash(string)(bytes32)" $IdA }
 Write-Host ("  termsHash {0}" -f $termsA) -ForegroundColor DarkGray
 Send-Tx "pay $IdA" {
-    cast send $Pago "pay(string,uint256,bytes32)" $IdA $Amount $termsA --account $DeployerAlias --rpc-url $Rpc --json
+    cast send $Pago "pay(string,uint256,bytes32)" $IdA $AmountA $termsA --account $DeployerAlias --rpc-url $Rpc --json
 } | Out-Null
 
 # ── 5. leg B: the gasless payer path ───────────────────────────────────────
 
 Write-Host "`nleg B - gasless pay (payer signs off-chain, payee submits)" -ForegroundColor Cyan
 Send-Tx "createLink $IdB" {
-    cast send $Pago $CreateSig $IdB $Amount $Token "live test: gasless payer path" 0 $DefSplit $RuleSplitBad `
+    cast send $Pago $CreateSig $IdB $AmountB $Token "live test: gasless payer path" 0 $DefSplit $RuleSplit `
         --account $PayeeAlias --rpc-url $Rpc --json
 } | Out-Null
 
@@ -367,7 +380,7 @@ $validBefore = "18446744073709551615"                     # type(uint64).max
 # Pago then forwards - signing the transfer digest would be rejected.
 $digest = Call "EIP-3009 digest" {
     cast call $Token "digestOfReceive(address,address,uint256,uint256,uint256,bytes32)(bytes32)" `
-        $Deployer $Pago $Amount 0 $validBefore $nonce
+        $Deployer $Pago $AmountB 0 $validBefore $nonce
 }
 Write-Host ("  digest {0}" -f $digest) -ForegroundColor DarkGray
 
@@ -386,7 +399,7 @@ $termsB = Call "termsHash($IdB)" { cast call $Pago "termsHash(string)(bytes32)" 
 Write-Host ("  termsHash {0}" -f $termsB) -ForegroundColor DarkGray
 Send-Tx "payWithAuthorization $IdB" {
     cast send $Pago "payWithAuthorization(string,address,uint256,uint64,uint64,bytes32,bytes,bytes32)" `
-        $IdB $Deployer $Amount 0 $validBefore $nonce $sig $termsB `
+        $IdB $Deployer $AmountB 0 $validBefore $nonce $sig $termsB `
         --account $PayeeAlias --rpc-url $Rpc --json
 } | Out-Null
 
@@ -409,39 +422,45 @@ $links = Call "links created by payee" { cast call $Pago "linkCountByCreator(add
 # Rule 6's live check gates claim, and $Mode (read from the deployment, never
 # assumed) says which table that check allowed the circuit to be asked about:
 #
-#   pinned    leg A's VALID rule table (10+6+4 = 20 steps) is consulted and
-#             pays payee 497,500 + fee-account seat 497,500; leg B's
-#             10+8+5 = 23 steps is rejected and falls to the default table
-#             (payee 995,000). The deployer receiving money back as a rule
-#             seat is what distinguishes this from the fallback.
-#               payee    = 497,500 + 995,000 = 1,492,500
-#               deployer = -2 x 1,000,000 + 497,500 rule seat + 2 x 5,000 fees
-#                        = -1,492,500
+#   pinned    leg A's $500 is exactly 500 steps, so the circuit answers 1
+#             and the rule table (10+6+4 = 50/30/20) pays the post-fee
+#             497,500,000: payee 248,750,000, deployer seats 149,250,000 +
+#             99,500,000. Leg B's $400 is 100 steps under the threshold,
+#             so the circuit answers 0 and the default table pays the
+#             post-fee 398,000,000 to the payee. The deployer receiving
+#             money back as a rule seat is what distinguishes this from
+#             the fallback:
+#               payee    = 248,750,000 + 398,000,000 = 646,750,000
+#               deployer = -900,000,000 + 248,750,000 + 4,500,000
+#                        = -646,750,000
 #   unpinned  claim never consults the circuit and BOTH legs settle through
 #             the DEFAULT table:
-#               payee    = 995,000 + 995,000 = 1,990,000
-#               deployer = -2 x 1,000,000 payments + 2 x 5,000 fees
-#                        = -1,990,000
+#               payee    = 497,500,000 + 398,000,000 = 895,500,000
+#               deployer = -900,000,000 payments + 4,500,000 fees
+#                        = -895,500,000
 #
 #   in both modes: Pago holds exactly what it held before, and the three
 #   deltas must sum to zero - nothing created, nothing lost.
 $payeeDelta = $payeeAfter - $payeeBefore
 $deployerDelta = $deployerAfter - $deployerBefore
 $heldDelta = $heldAfter - $heldBefore
-$payout = [bigint]$Amount * [bigint](10000 - $FeeBps) / 10000     # 995,000 post-fee
-$fee = [bigint]$Amount * $FeeBps / 10000                          # 5,000
+$payoutA = [bigint]$AmountA * [bigint](10000 - $FeeBps) / 10000   # 497,500,000 post-fee
+$payoutB = [bigint]$AmountB * [bigint](10000 - $FeeBps) / 10000   # 398,000,000 post-fee
+$feeA = [bigint]$AmountA * $FeeBps / 10000                        # 2,500,000
+$feeB = [bigint]$AmountB * $FeeBps / 10000                        # 2,000,000
+$paid = [bigint]$AmountA + [bigint]$AmountB                       # 900,000,000 out of the deployer
 if ($Mode -eq "pinned") {
-    $rulePayee = $payout * 10 / 20                                # leg A seat 1 = payee, 50%
-    $ruleSeat = $payout * (6 + 4) / 20                            # leg A seats 2+3, 50%
-    $expectedPayout = $rulePayee + $payout                        # rule table + default
-    $expectedDeployer = [bigint](-2 * $Amount) + $ruleSeat + 2 * $fee
-    $payeeWant = "rule {0} + default {1}" -f $rulePayee, $payout
-    $deployerWant = "-2 payments + rule seat {0} + 2 fees" -f $ruleSeat
+    $rulePayee = $payoutA * 10 / 20                                # leg A seat 1 = payee, 50%
+    $ruleSeat = $payoutA * (6 + 4) / 20                            # leg A seats 2+3, 50%
+    $expectedPayout = $rulePayee + $payoutB                        # rule table (A) + default (B)
+    $expectedDeployer = [bigint](-$paid) + $ruleSeat + $feeA + $feeB
+    $payeeWant = "rule {0} + default {1}" -f $rulePayee, $payoutB
+    $deployerWant = "-payments {0} + rule seat {1} + fees {2}+{3}" -f $paid, $ruleSeat, $feeA, $feeB
 } else {
-    $expectedPayout = 2 * $payout                                 # default table on both legs
-    $expectedDeployer = [bigint](-2 * $Amount) + 2 * $fee         # no rule seat while unpinned
-    $payeeWant = "default {0} x 2" -f $payout
-    $deployerWant = "-2 payments + 2 fees; no rule seat"
+    $expectedPayout = $payoutA + $payoutB                          # default table on both legs
+    $expectedDeployer = [bigint](-$paid) + $feeA + $feeB           # no rule seat while unpinned
+    $payeeWant = "default {0} + default {1}" -f $payoutA, $payoutB
+    $deployerWant = "-payments {0} + fees {1}+{2}; no rule seat" -f $paid, $feeA, $feeB
 }
 $sum = $payeeDelta + $deployerDelta + $heldDelta
 

@@ -59,14 +59,21 @@ contract DemoCircuitsTest is Test {
         } catch {
             return 0;
         }
-        if (next <= 1) return 0;
+        // nextId() reads as the circuit COUNT on the processors verified
+        // live on 2026-12-02 (ours: 2 with two circuits, #340: 1 with one),
+        // so walk ids 1..next INCLUSIVE. The probe is deliberately
+        // semantics-agnostic: a processor whose nextId() meant "next id"
+        // simply has its last probe caught below.
+        if (next == 0) return 0;
 
         console.log("---- processor", idx);
         console.log("address", cpu);
-        console.log("circuits taped out", next - 1);
+        console.log("nextId()", next);
 
-        for (uint256 id = 1; id < next && id <= 5; ++id) {
+        bool any;
+        for (uint256 id = 1; id <= next && id <= 5; ++id) {
             try IRuleProcessor(cpu).circuitInfo(id) returns (uint32 nIn, uint32 nOut, uint32 nState, uint32 gates) {
+                any = true;
                 console.log("  circuit", id);
                 console.log("   nIn", nIn);
                 console.log("   nOut", nOut);
@@ -77,7 +84,7 @@ contract DemoCircuitsTest is Test {
                 console.log("  circuit", id, "circuitInfo reverted");
             }
         }
-        return 1;
+        return any ? 1 : 0;
     }
 
     /// Exhaustive truth table for a small circuit, read straight from the chain.

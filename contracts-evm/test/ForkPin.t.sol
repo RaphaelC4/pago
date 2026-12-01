@@ -31,9 +31,10 @@ interface IBem {
 /// case - moving what sits behind the proxy must flip the flag false.
 ///
 /// Runs against a local fork of chain 196. No transaction is ever broadcast:
-/// the only writes are a cheatcode-funded transistor mint, `tapeout`
-/// (AmountAtLeast as circuit 2, needed before a link can be created) and
-/// `vm.etch`, all confined to this test's local fork state.
+/// the only writes are a cheatcode-funded transistor mint and `tapeout`
+/// (AmountAtLeast as circuit 2 - only when the forked chain predates the
+/// 2026-12-02 mainnet tape-out) plus `vm.etch`, all confined to this test's
+/// local fork state.
 contract ForkPinTest is Test {
     // The processor every mainnet Pago is pinned to (DEPLOYMENTS.md): a
     // 295-byte beacon-proxy shell created by the TapeOut factory on
@@ -71,8 +72,8 @@ contract ForkPinTest is Test {
     /// PROCESSOR and BEACON, with both recorded references. `circuitId` is
     /// never read by the pin check (only at createLink/claim), so the
     /// pin-only tests pass 1 - the circuit this processor serves on the
-    /// real chain - while the swap test passes the circuit it tapes out
-    /// itself.
+    /// real chain - while the swap test passes the circuit its helper
+    /// resolves (already on the chain, or taped out inside the fork).
     function _deploy(uint256 circuitId) internal returns (Pago p) {
         Pago.TokenConfig[] memory configs = new Pago.TokenConfig[](1);
         configs[0] = Pago.TokenConfig({token: address(token), decimals_: 6, unpinnedCap: 10_000_000_000});
@@ -130,7 +131,9 @@ contract ForkPinTest is Test {
     }
 
     /// The live re-check, end to end against the genuine chain: circuit 2
-    /// (AmountAtLeast) is taped out on our processor inside this fork, then
+    /// (AmountAtLeast) is served by our processor - on the real chain since
+    /// the 2026-12-02 tape-out, or taped out inside this fork when the
+    /// fork predates it - then
     /// a link at EXACTLY the $500 threshold is created, paid and claimed
     /// while BOTH legs pass (the rule table is paid - proof the real
     /// evaluator was consulted), THEN the beacon is swapped. On the SAME
@@ -230,14 +233,42 @@ contract ForkPinTest is Test {
         console.log("swap-after-link-exists: default split paid, cap enforced, flag flipped live");
     }
 
-    /// Circuit 2 for this fork: tape out AmountAtLeast on our processor,
-    /// which on the real chain serves only circuit 1 (Split3). Nothing is
-    /// broadcast - this mutates only this test's local fork state. The
-    /// tapeout gate burns one ERC-1155 id-0 transistor per NAND (16), so a
-    /// failed first attempt is followed by a mint and one retry, exactly as
-    /// Phase0Fork probes them. Returns the new id, which must be 2 - that
-    /// is what config.js will be set to.
+    /// Circuit 2 for this fork: AmountAtLeast must be served as circuit 2
+    /// on our processor. The real chain has held it there since the
+    /// 2026-12-02 mainnet tape-out (DEPLOYMENTS.md), so a fork taken after
+    /// that date already answers and nothing needs writing; on a fork pinned
+    /// before it, this tapes AmountAtLeast out here instead. Nothing is
+    /// broadcast either way - any mint and `tapeout` mutate only this
+    /// test's local fork state. The tapeout gate burns one ERC-1155 id-0
+    /// transistor per NAND (16), so a failed first attempt is followed by a
+    /// mint and one retry, exactly as Phase0Fork probes them. Returns the
+    /// id, which must be 2 - that is what config.js will be set to.
     function _tapeOutAmountAtLeast() internal returns (uint256 circuitId) {
+        ICircuits ci = ICircuits(PROCESSOR);
+        bytes memory nl = AmountAtLeast.netlist();
+
+        // Already there? circuitInfo(2) answers only for a circuit that
+        // exists, and taping out on top of it would land as circuit 3.
+        try ci.circuitInfo(2) returns (uint32, uint32, uint32, uint32) {
+            circuitId = 2;
+            console.log("fork already serves AmountAtLeast as circuit 2 - no tapeout needed");
+        } catch {
+            circuitId = _tapeOutFresh();
+        }
+
+        assertEq(circuitId, 2, "this processor serves Split3 as circuit 1; AmountAtLeast must land as circuit 2");
+        assertEq(keccak256(ci.netlist(circuitId)), keccak256(nl), "circuit 2 must serve the AmountAtLeast netlist");
+        (uint32 nIn, uint32 nOut,,) = ci.circuitInfo(circuitId);
+        assertEq(uint256(nIn), uint256(AmountAtLeast.N_IN), "10 inputs");
+        assertEq(uint256(nOut), uint256(AmountAtLeast.N_OUT), "1 output");
+        console.log("AmountAtLeast available on our processor as circuit", circuitId);
+        return circuitId;
+    }
+
+    /// The path for a fork pinned before the 2026-12-02 tape-out: put
+    /// AmountAtLeast on this processor's circuit 2 slot here. Returns the
+    /// new id the tapeout reports.
+    function _tapeOutFresh() internal returns (uint256 circuitId) {
         ICircuits ci = ICircuits(PROCESSOR);
         uint256 fee = ci.TAPEOUT_FEE();
         bytes memory nl = AmountAtLeast.netlist();
@@ -261,12 +292,6 @@ contract ForkPinTest is Test {
                 revert("tapeout of AmountAtLeast failed on our processor");
             }
         }
-
-        assertEq(circuitId, 2, "this processor serves Split3 as circuit 1; AmountAtLeast must land as circuit 2");
-        assertEq(keccak256(ci.netlist(circuitId)), keccak256(nl), "the processor must serve the netlist we taped out");
-        (uint32 nIn, uint32 nOut,,) = ci.circuitInfo(circuitId);
-        assertEq(uint256(nIn), uint256(AmountAtLeast.N_IN), "10 inputs");
-        assertEq(uint256(nOut), uint256(AmountAtLeast.N_OUT), "1 output");
         console.log("taped out AmountAtLeast on our processor as circuit", circuitId);
         return circuitId;
     }

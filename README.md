@@ -10,7 +10,7 @@
 
 **Try it:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) — mainnet: append `?chainId=196`; the default is X Layer testnet (chain 1952), where every token is labelled **MOCK**.
 
-**Status (2026-12-02):** live on X Layer mainnet, contract verified, circuit 2 taped out. Demo: [video](https://youtu.be/fVROnTbm_CA). The full argument — problem, story, cost, business math, off-ramp, limits — is in [`docs/PRODUCT.md`](docs/PRODUCT.md); how the circuits, the pin check, the gasless path and the frontend work is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md). This README is the map.
+**Status (2026-12-02):** live on X Layer mainnet, contract verified, circuit 2 taped out. Demo: [video](https://youtu.be/rrMcJJy0RnA). The full argument — problem, story, cost, business math, off-ramp, limits — is in [`docs/PRODUCT.md`](docs/PRODUCT.md); how the circuits, the pin check, the gasless path and the frontend work is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md). This README is the map.
 
 ## What Pago does for you
 

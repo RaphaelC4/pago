@@ -24,7 +24,7 @@
    payer needs no OKB at all and whoever submits it pays. A rejection the
    chain makes is surfaced, never papered over. */
 
-import { XLAYER } from "./config.js?v=20261201a";
+import { XLAYER } from "./config.js?v=20261202a";
 import {
   SEL,
   GET_LINK_TYPES,
@@ -643,9 +643,18 @@ function circuit2DemoMarkup(link) {
   const claimTxUrl = txUrl(NET.demoClaimTx);
   return `<section class="pay-rule-card" aria-label="Circuit 2 demo">
     <div class="pay-rule-title"><span>Circuit 2 demo</span><span class="rule-tag">Amount rule</span></div>
+    <div class="pay-rule-row"><b>Demo</b><div>
+      <div class="rule-share-list">
+        <span>network &middot; ${esc(NETWORK_LABEL)} (${CHAIN_ID})</span>
+        <span>token &middot; ${esc(demoToken)}</span>
+        <span>amount &middot; ${fmt(link.amount)} ${esc(demoToken)}</span>
+      </div>
+      <span class="rule-note">A deliberately small <strong>demo amount</strong>, paid by the author on X Layer mainnet to make the circuit's verdict change who gets paid &mdash; not a customer payment.</span>
+      <span class="rule-note">Contract <a href="${esc(`${NET.explorer}/address/${PAGO}`)}" target="_blank" rel="noopener"><span class="mono" title="${esc(PAGO)}">${esc(PAGO)}</span> &mdash; verified source</a> &middot; claim <a href="${esc(claimTxUrl)}" target="_blank" rel="noopener"><span class="mono" title="${esc(NET.demoClaimTx)}">${truncate(NET.demoClaimTx, 12, 8)}</span></a>.</span>
+    </div></div>
     <div class="pay-rule-row"><b>What this is</b><div>
-      <div>Circuit 2 (<strong>AmountAtLeast</strong>) is taped out on X Layer mainnet, and a <strong>separate</strong> mainnet Pago uses it &mdash; the contract this page reads: <span class="mono" title="${esc(PAGO)}">${esc(PAGO)}</span>.</div>
-      <span class="rule-note">The public app at pago-nu.vercel.app points at the circuit-1 Pago <span class="mono">0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0</span> and labels it <em>Split3 rule</em>. This route is the only thing that reads the circuit-2 contract; the public app was not changed. <a href="${esc(`${NET.explorer}/address/${PAGO}`)}" target="_blank" rel="noopener">Verified source on OKLink</a>.</span>
+      <div>Circuit 2 (<strong>AmountAtLeast</strong>) is taped out on X Layer mainnet, and a <strong>separate</strong> mainnet Pago uses it &mdash; the contract named above, not the public app's.</div>
+      <span class="rule-note">The public app at pago-nu.vercel.app points at the circuit-1 Pago <span class="mono">0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0</span> and labels it <em>Split3 rule</em>. <strong>The public app has not switched to circuit 2</strong> &mdash; this route is the only thing that reads the circuit-2 contract.</span>
       <span class="rule-note">Same processor <span class="mono">${esc(NET.processor)}</span>, same tokens, same ${NET.feeBps / 100}% fee &mdash; only the circuit differs.</span>
     </div></div>
     <div class="pay-rule-row"><b>Rejected</b><div>

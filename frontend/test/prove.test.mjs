@@ -34,7 +34,7 @@ import {
 } from "../prove.js?v=20261129a";
 /* The recorded deployment values the fixture must agree with: config's
    testnet netlistHash is the keccak the chain served on 2026-12-01. */
-import { XLAYER } from "../config.js?v=20261201a";
+import { XLAYER } from "../config.js?v=20261202a";
 
 let passed = 0;
 let failed = 0;

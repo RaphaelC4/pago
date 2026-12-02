@@ -22,12 +22,15 @@ interface IERC20View {
 /// broadcast; every balance comes from `deal`.
 ///
 /// Two links, SAME two tables fixed at creation, only the amount differs:
-///   - reject: 0.1 USD0 -> 0 steps < 500 -> the circuit refuses -> the
-///     DEFAULT table pays (payee 100% of the remainder);
-///   - accept: 0.6 USD0 -> 600 steps >= 500 -> the circuit accepts -> the
-///     RULE table pays (50/30/20).
-/// The verdict is the ONLY thing that differs between them - which is the
-/// amount-threshold rule changing who gets paid, on real mainnet hardware.
+///   - reject: 400 USD0 -> 400 steps < 500 -> the circuit refuses -> the
+///     DEFAULT table pays its own recipient 100% of the remainder;
+///   - accept: 500 USD0 -> 500 steps >= 500 -> the circuit accepts -> the
+///     RULE table pays (50/30/20) across three OTHER recipients.
+/// The verdict is the ONLY thing that differs between them, and because
+/// the two tables share NO recipient, it changes WHO gets paid - not just
+/// how much, and not just a boolean. That disjointness is what makes a
+/// single claim's transfer log name the table the verdict picked, which is
+/// the leg this rehearses for live mainnet.
 contract Circuit2ForkTest is Test {
     address constant USDT0 = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
 
@@ -55,11 +58,16 @@ contract Circuit2ForkTest is Test {
     uint256 constant AMOUNT_ABOVE = 500_000_000;
 
     Pago internal pago;
-    address internal payee;
     address internal payer;
     address internal feeAccount;
-    address internal seat2;
-    address internal seat3;
+    // The two tables hold DISJOINT recipients - the whole point of this
+    // suite. Mainnet demo link pago-261129-demo01 put the payee in every
+    // seat of both tables, so its verdict never changed who got paid. Here
+    // it does: a claim's transfer log identifies the table outright.
+    address internal defaultPayee; // default table ONLY - 100% on reject
+    address internal ruleSeat1;    // rule table ONLY - 50% on accept
+    address internal ruleSeat2;    // rule table ONLY - 30% on accept
+    address internal ruleSeat3;    // rule table ONLY - 20% on accept
 
     function setUp() public {
         vm.createSelectFork(vm.envString("XLAYER_RPC"));
@@ -76,19 +84,21 @@ contract Circuit2ForkTest is Test {
         assertTrue(pago.evaluatorPinned(), "the genuine references must pin on the genuine chain");
         assertEq(pago.circuitId(), CIRCUIT_ID, "this Pago must judge circuit 2");
 
-        payee = makeAddr("payee");
+        defaultPayee = makeAddr("default-table payee");
+        ruleSeat1 = makeAddr("rule seat 1");
+        ruleSeat2 = makeAddr("rule seat 2");
+        ruleSeat3 = makeAddr("rule seat 3");
         payer = makeAddr("payer");
-        seat2 = makeAddr("rule seat 2");
-        seat3 = makeAddr("rule seat 3");
         deal(USDT0, payer, 1_000e6); // cheatcode money, never real - covers both links
     }
 
     // ── the two verdict sides ──────────────────────────────────────────────
 
     /// Below the threshold the taped circuit refuses, and the payout is the
-    /// DEFAULT table - the payee's 100%, minus the fee. The rule table is
-    /// right there, summing to exactly 100%, and still not paid: only the
-    /// verdict selects.
+    /// DEFAULT table - its own payee's 100%, minus the fee. The rule table
+    /// is right there, summing to exactly 100%, across three recipients who
+    /// are not the default payee, and not one of them is paid: only the
+    /// verdict selects, and it selects WHO gets the money.
     function test_belowThresholdTheDefaultTablePays() public {
         _create("c2-fork-reject", AMOUNT_BELOW);
         _pay("c2-fork-reject", AMOUNT_BELOW);
@@ -96,20 +106,23 @@ contract Circuit2ForkTest is Test {
         bytes32 key = pago.linkKeyOf("c2-fork-reject");
         vm.expectEmit(true, true, true, true);
         emit Pago.LinkClaimed(key, 398_000_000, 2_000_000, false);
-        vm.prank(payee);
+        vm.prank(defaultPayee);
         pago.claim("c2-fork-reject");
 
-        assertEq(IERC20View(USDT0).balanceOf(payee), 398_000_000, "default table: payee receives the full remainder");
-        assertEq(IERC20View(USDT0).balanceOf(seat2), 0, "rule seat 2 must be paid nothing");
-        assertEq(IERC20View(USDT0).balanceOf(seat3), 0, "rule seat 3 must be paid nothing");
+        assertEq(IERC20View(USDT0).balanceOf(defaultPayee), 398_000_000, "default table: its own payee receives the full remainder");
+        assertEq(IERC20View(USDT0).balanceOf(ruleSeat1), 0, "rule seat 1 must be paid nothing");
+        assertEq(IERC20View(USDT0).balanceOf(ruleSeat2), 0, "rule seat 2 must be paid nothing");
+        assertEq(IERC20View(USDT0).balanceOf(ruleSeat3), 0, "rule seat 3 must be paid nothing");
         assertEq(IERC20View(USDT0).balanceOf(feeAccount), 2_000_000, "fee account receives the 0.5% fee");
         assertEq(IERC20View(USDT0).balanceOf(address(pago)), 0, "nothing may remain in escrow");
-        console.log("circuit 2 REJECT (below threshold): default table paid");
+        console.log("circuit 2 REJECT (below threshold): default table paid, no rule seat paid");
     }
 
     /// At the threshold the same circuit accepts - on the SAME tables - and
-    /// the RULE table pays: payee 50%, seat 2 30%, seat 3 20% of the
-    /// post-fee amount. This is the amount-threshold rule changing who gets
+    /// the RULE table pays: seat 1 50%, seat 2 30%, seat 3 20% of the
+    /// post-fee amount, while the default payee - who took 100% in the
+    /// other case - receives nothing. Opposite verdict, disjoint
+    /// recipients: this is the amount-threshold rule changing who gets
     /// paid, on real mainnet hardware.
     function test_atThresholdTheRuleTablePays() public {
         _create("c2-fork-accept", AMOUNT_ABOVE);
@@ -118,15 +131,50 @@ contract Circuit2ForkTest is Test {
         bytes32 key = pago.linkKeyOf("c2-fork-accept");
         vm.expectEmit(true, true, true, true);
         emit Pago.LinkClaimed(key, 497_500_000, 2_500_000, true);
-        vm.prank(payee);
+        vm.prank(ruleSeat1);
         pago.claim("c2-fork-accept");
 
-        assertEq(IERC20View(USDT0).balanceOf(payee), 248_750_000, "rule table: payee receives 50% of 497,500,000");
-        assertEq(IERC20View(USDT0).balanceOf(seat2), 149_250_000, "rule table: seat 2 receives 30%");
-        assertEq(IERC20View(USDT0).balanceOf(seat3), 99_500_000, "rule table: seat 3 receives 20%");
+        assertEq(IERC20View(USDT0).balanceOf(defaultPayee), 0, "default payee must be paid NOTHING on accept");
+        assertEq(IERC20View(USDT0).balanceOf(ruleSeat1), 248_750_000, "rule table: seat 1 receives 50% of 497,500,000");
+        assertEq(IERC20View(USDT0).balanceOf(ruleSeat2), 149_250_000, "rule table: seat 2 receives 30%");
+        assertEq(IERC20View(USDT0).balanceOf(ruleSeat3), 99_500_000, "rule table: seat 3 receives 20%");
         assertEq(IERC20View(USDT0).balanceOf(feeAccount), 2_500_000, "fee account receives the 0.5% fee");
         assertEq(IERC20View(USDT0).balanceOf(address(pago)), 0, "nothing may remain in escrow");
-        console.log("circuit 2 ACCEPT (at threshold): rule table paid");
+        console.log("circuit 2 ACCEPT (at threshold): rule table paid, default payee paid nothing");
+    }
+
+    /// The EXACT shape the live mainnet demo uses: 0.1 USD0 is 100,000 base
+    /// units, which is 0 whole-token steps against AMOUNT_STEP - far under
+    /// the taped 500 - so the circuit refuses. The default table is the fee
+    /// wallet alone at 100%; the rule table is the deployer and the payer
+    /// at 50/50, sharing no recipient with it. The 400/500 cases above
+    /// never send a 0-step input, and the live link does, so this runs the
+    /// real thing against the real mainnet hardware before it is paid for.
+    function test_liveShapeZeroStepInputTheDefaultTablePays() public {
+        uint256 amount = 100_000; // 0.1 USD0 -> 0 steps -> circuit refuses
+        vm.prank(feeAccount);
+        pago.createLink(
+            "c2-fork-live-shape",
+            amount,
+            USDT0,
+            "live demo shape: 0 steps, disjoint payees",
+            0,
+            _split(feeAccount, address(0), address(0), 20, 0, 0),
+            _split(ruleSeat1, ruleSeat2, address(0), 10, 10, 0)
+        );
+        _pay("c2-fork-live-shape", amount);
+
+        bytes32 key = pago.linkKeyOf("c2-fork-live-shape");
+        vm.expectEmit(true, true, true, true);
+        emit Pago.LinkClaimed(key, 99_500, 500, false);
+        vm.prank(feeAccount);
+        pago.claim("c2-fork-live-shape");
+
+        assertEq(IERC20View(USDT0).balanceOf(feeAccount), 100_000, "default payee wallet takes payout 99,500 plus fee 500 - the demo round-trips");
+        assertEq(IERC20View(USDT0).balanceOf(ruleSeat1), 0, "rule seat 1 (50%) must be paid nothing");
+        assertEq(IERC20View(USDT0).balanceOf(ruleSeat2), 0, "rule seat 2 (50%) must be paid nothing");
+        assertEq(IERC20View(USDT0).balanceOf(address(pago)), 0, "nothing may remain in escrow");
+        console.log("live shape (0 steps): default table paid, both rule seats paid nothing");
     }
 
     // ── the identity the link is judged under ──────────────────────────────
@@ -146,19 +194,21 @@ contract Circuit2ForkTest is Test {
 
     // ── helpers ────────────────────────────────────────────────────────────
 
-    /// Both links carry the SAME tables: the default pays the payee 100%,
-    /// the rule candidate splits 50/30/20 across three seats. Only the
-    /// amount - and with it the circuit's verdict - differs.
+    /// Both links carry the SAME tables, and the two tables share NO
+    /// recipient: the default pays defaultPayee 100%, the rule candidate
+    /// splits 50/30/20 across three other seats. Only the amount - and
+    /// with it the circuit's verdict - differs, so the transfer log of one
+    /// claim names the table the verdict picked.
     function _create(string memory id, uint256 amount) internal {
-        vm.prank(payee);
+        vm.prank(defaultPayee);
         pago.createLink(
             id,
             amount,
             USDT0,
-            "mainnet fork: circuit 2 amount threshold",
+            "mainnet fork: circuit 2, disjoint payees",
             0,
-            _split(payee, address(0), address(0), 20, 0, 0),
-            _split(payee, seat2, seat3, 10, 6, 4)
+            _split(defaultPayee, address(0), address(0), 20, 0, 0),
+            _split(ruleSeat1, ruleSeat2, ruleSeat3, 10, 6, 4)
         );
     }
 

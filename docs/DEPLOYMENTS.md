@@ -203,12 +203,68 @@ Both verdict sides are proven against this exact circuit by
 `contracts-evm/test/Circuit2Fork.t.sol` (fork of chain 196, real
 processor state, money faked with `deal`): 400 USD₮0 → circuit refuses →
 the default table pays; 500 USD₮0 → circuit accepts → the 50/30/20 rule
-table pays; the link stores the netlist's real identity. 3/3 passing.
+table pays; the link stores the netlist's real identity; and the exact
+live shape below — 0.1 USD₮0 = 0 steps — → the default table pays. The
+suite's two tables are **disjoint** (no address appears in both), so
+each claim's transfer log names the table the verdict picked. 4/4
+passing.
 
-Scope **not** taken, same as the tape-out section above: the page stays
-on `0xE0cB4eef…`, `config.js` and the demo link `pago-261129-demo01`
-are untouched, and no payment was sent on this contract (a live payment
-needs the separate `send mainnet demo payment` phrase).
+Scope of the deploy phrase, same as the tape-out section above: the page
+stays on `0xE0cB4eef…`, and `config.js` and the demo link
+`pago-261129-demo01` are untouched. The payment itself was authorised
+separately and ran on this contract — recorded next.
+
+---
+
+## Mainnet — circuit-2 demo payment (2026-12-02)
+
+The authorised `send mainnet demo payment` (given in full as a whole
+message on 2026-12-02) ran one end-to-end payment on the circuit-2 Pago
+with **disjoint payees**, so one mainnet claim's transfer log genuinely
+depends on the circuit's verdict — the flaw in `pago-261129-demo01`,
+whose two tables named the payee in every seat.
+
+| | |
+|---|---|
+| Link | `pago-261202-c2demo01`, key `0xf557058d5205e93a15d23ef65c59495aa8478109e805c4416ecac593874a0e05` |
+| Amount | 100,000 base units = **0.1 USD₮0** → 0 whole-token steps → under the taped 500 → circuit refuses |
+| Default table | `20/0/0` → fee wallet `0x7FCe520D…09b62` alone (100%) |
+| Rule table | `10/10/0` → deployer `0x3f1004AA…2FC4` 50%, payer `0x6256B90E…39ec7b` 50%, `0x0` 0% — shares no address with the default table |
+
+Six transactions, each simulated before broadcast, all status 1:
+
+| # | What | Tx |
+|---|---|---|
+| 1 | fee wallet → payer 100,000 USD₮0 (the payer held none; the fee wallet advanced the money it would get back at claim) | [`0xfe1984ec…f0f92`](https://www.oklink.com/xlayer/tx/0xfe1984ec4ffb8293c4e0511cad99ac9fe7747f6442e05ee641794057961f0f92) |
+| 2 | deployer → payer 0.001 OKB (the payer held no gas) | [`0x3bfb8563…049a68`](https://www.oklink.com/xlayer/tx/0x3bfb856336aa9ad7e03eaccbd58903e1dcb51a137102de3ef132544144049a68) |
+| 3 | deployer `createLink` — both tables fixed, netlist hash read from the processor | [`0x3ea45874…f49c2`](https://www.oklink.com/xlayer/tx/0x3ea45874b54df8fe6507135f6c5344bcc4a7d605f1d4ee10ce6d9cf8119f49c2) |
+| 4 | payer `approve(pago, 100000)` | [`0x280151c6…643a8`](https://www.oklink.com/xlayer/tx/0x280151c61115d6b1e0ca218efdb9ced9cfffe8de30c4692f4f82d4899ab643a8) |
+| 5 | payer `pay(id, 100000, termsHash)` — `termsHash` read after create, before pay | [`0x6973a905…25075`](https://www.oklink.com/xlayer/tx/0x6973a905aef8d4d1cbac86afaf99fc3d29d7d8acd8ae4f6a1140635fe4025075) |
+| 6 | deployer `claim(id)` → `LinkClaimed(key, 99500, 500, false)` | [`0xeb7fdf08…e9862`](https://www.oklink.com/xlayer/tx/0xeb7fdf08abfcc15ca46807811ac3a88823d05f1d8050ce903ef95fc5f0ea9862) |
+
+Read back from the chain after the claim:
+
+- `LinkClaimed(…, 99500, 500, false)` — 0 steps, so the circuit refused,
+  `usedRuleSplit=false`, and the **default table paid**;
+- the claim's transfer log holds exactly two USD₮0 transfers, both
+  Pago → fee wallet: 500 (the fee) and 99,500 (the payout). **Neither
+  rule seat received a single unit** — deployer still 15,471 USD₮0,
+  payer 0 — so the log names the table the verdict picked;
+- fee wallet 100,500 → 100,500: the 0.1 USD₮0 round-trips exactly
+  (99,500 payout + 500 fee), escrow holds 0, link status = claimed;
+- `getLink` returns both tables exactly as created and netlist hash
+  `0x75bb900d…fcae` — the processor's real 112-byte AmountAtLeast
+  netlist, the same identity the fork suite asserts.
+
+Cost: 941,956 gas across the six transactions at 0.02 gwei ≈ 0.000019
+OKB ≈ **$0.002** actual, plus the 0.001 OKB gas top-up the payer still
+holds; nothing bought, no token swapped. The 0.1 USD₮0 is the demo's own
+money and ends back in the fee wallet.
+
+**Not exercised with real funds: the accept side of this link** (rule
+table pays) — it needs ≥ 500 USD₮0 ≈ $500, far beyond the demo budget.
+Both sides are covered instead by `Circuit2Fork.t.sol` (4/4 on real
+mainnet state) and the testnet pair `pago-261201-212835-a`/`-b`.
 
 ---
 

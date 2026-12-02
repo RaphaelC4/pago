@@ -1,0 +1,104 @@
+Mainnet demo-funding record — X Layer mainnet (chain 196), 2026-11-24
+=====================================================================
+
+WHAT THIS IS
+  Preparation for the ONE phrase-gated mainnet demo payment
+  (`send mainnet demo payment`). This log records the funding batch
+  only: no link was created, no payment was made, and the demo payment
+  itself remains unsent until the exact phrase arrives.
+
+  Authorization: given explicitly and in full by the user in-session
+  for this funding batch ("i authorize you"), after the route, costs
+  and recipients were laid out in dollars. The four recorded approval
+  phrases in docs/MASTER_PROMPT.md do not cover swaps; the user's
+  live instruction resolved that gap for THESE five transactions only.
+
+PRE-FLIGHT (read-only checks)
+  OKB price (CoinGecko simple price)              $81.05
+  Gas price live (eth_gasPrice)                   20,000,001 wei (0.02 gwei)
+  Deployer starting balance                       0.012088455237092533 OKB
+                                                  0 USDG, 0 USD0
+  Payee/fee account 0x7FCe520D881454EA234d371E1256B75843609b62
+                                                  0 OKB, 0 USD0
+
+SWAP ROUTE (all reads, verified before any transaction)
+  DEX: Uniswap V3, official X Layer mainnet deployment
+    UniswapV3Factory    0x4B2ab38DBF28D31D467aA8993f6c2585981D6804
+                        (read from the live pool via factory(); the same
+                        address as developers.uniswap.org's X Layer page)
+    SwapRouter02        0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA
+    WOKB                0xe538905cf8410324e03A5A23C1c177a474D59b2b
+                        (same address contracts-evm uses)
+  Pool chosen: USD0/WOKB fee 500 (0.05%)
+    0xe3be6a0137f1b0602fc1a4841686f43b340a5082
+    depth at read time: 30,122.816365 USD0 + 1,358.1496236986159 WOKB
+    spot from slot0: WOKB ~= $80.66 (all three WOKB pools agreed;
+    CoinGecko $81.05)
+    quote: 0.010 OKB -> ~0.8054 USD0 after 0.05% fee + 0.1% buffer
+  Backup pool: USD0/WOKB fee 3000, spot within 0.04%.
+  Aggregator cross-check not possible from this machine:
+  web3.okx.com does not resolve (ENOTFOUND), same as oklink.
+
+TRANSACTIONS SENT (all from keystore alias pago-deployer,
+  password read by cast from ETH_PASSWORD in .env, never printed)
+  1  wrap  0.010 OKB -> WOKB            deposit() on WOKB
+     tx 0x127243e5bbb4a282518553fa93b0701f4e275aeed7135433c11b2e797e92935b
+     block 76769859   gas 49,054
+  2  approve SwapRouter02 for 0.010 WOKB
+     tx 0xbacd79d91bdd609eb93c0668240d849a6a92ce59ca55458c05cd2fc2d23d2883
+     block 76769876   gas 46,073
+  3  exactInputSingle WOKB -> USD0, fee 500, recipient = deployer,
+     amountIn 0.010e18, amountOutMinimum 790000 (0.79, ~2% guard)
+     tx 0xe3804f0f425d5307782677efe2f097626f56f43144a1c745f50b0a30530448d0
+     block 76769895   gas 126,115
+     RESULT: 0.808397 USD0 received - better than the 0.8054 quote;
+     the slippage guard never bound.
+  4  dust: 0.001 OKB -> payee/fee 0x7FCe520D881454EA234d371E1256B75843609b62
+     (gas runway for create + relay + claim; ~10x the estimate)
+     tx 0x12722e8a9543880da7e8981010424da30663ba91b0c5db987b854924cf7fd4e1
+     block 76769942   gas 21,000
+  5  transfer 808397 (full balance) USD0 -> fresh payer wallet
+     tx 0x1e3a75f712ebbb4118b32e501d1f0647e959bff1191d6497aa0f74329dfc9fa8
+     block 76770163   gas 56,112
+
+  Total gas across the batch: 298,354 units ~= 0.000060 OKB ~= $0.005
+  at the live 0.02 gwei.
+
+FRESH PAYER WALLET (option A: proves the payer spends no gas)
+  address   0x6256B90E4f36ee9e7A16cd29E7705dbdc539ec7b
+  keystore  C:\Users\HP\.foundry\keystores\pago-payer
+            (outside the repository; encrypted; password = the same
+            ETH_PASSWORD already used for the other two aliases;
+            created with `cast wallet new pago-payer`, whose output was
+            redacted so no private key reached any log or transcript)
+  holds     0.808397 USD0 and 0 OKB - zero OKB by construction.
+
+FINAL BALANCES (read back live after tx 5)
+  deployer 0x3f1004AAeD662227d535D794dA679110111a2FC4
+           0.001082488156794177 OKB   0 USD0
+  payee    0x7FCe520D881454EA234d371E1256B75843609b62
+           0.001 OKB                  0 USD0
+  payer    0x6256B90E4f36ee9e7A16cd29E7705dbdc539ec7b
+           0 OKB                      0.808397 USD0
+
+REMAINING BEFORE THE DEMO PAYMENT
+  1. user picks the demo amount (must be <= 0.808397 USD0; the payer
+     spends exactly the amount - the 0.5% fee comes out of the payout)
+  2. the exact phrase `send mainnet demo payment`, case-sensitive, whole
+  Until then: mainnet stays as recorded - no link created, no payment.
+
+PLANNED AFTER THE DEMO (user instruction + decision, 2026-11-24)
+  Recover ALL leftover USD0 as OKB so no funds are wasted - keep
+  nothing. Two holdings make up the total:
+    - payer remainder: 0.808397 - demo amount
+    - the payee's received demo amount (payout 0.995x + fee seat both
+      land on 0x7FCe...09b62, the feeAccount too)
+  On-chain tx hashes remain the demo's evidence, not the tokens.
+  Route: reverse swap USD0 -> WOKB (same 0.05% pool, SwapRouter02
+  exactInputSingle with tokenIn=USD0, tokenOut=WOKB) -> WOKB.withdraw()
+  to native OKB. Round-trip cost: 2 x 0.05% pool fee + gas, roughly a
+  cent total at the recorded prices; nothing is wasted.
+  Execution: only after the demo payment is settled and its tx hashes
+  are recorded; gas from the deployer's OKB reserve; fresh explicit
+  go-ahead at execution time (this line is advance notice, not the
+  go-ahead).

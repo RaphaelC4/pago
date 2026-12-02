@@ -1,0 +1,61 @@
+Fork dry run before the mainnet demo payment — 2026-11-24
+==========================================================
+
+WHAT
+  The full contract test suite run against a LIVE FORK of X Layer
+  mainnet, as the dry run required before the one phrase-gated
+  mainnet demo payment. Local simulation only: no transaction was
+  signed or broadcast, no key loaded.
+
+HOW (the repository's standard command)
+  cd contracts-evm
+  $env:XLAYER_RPC = 'https://rpc.xlayer.tech'
+  forge test
+
+RESULT
+  14 test suites in 484.68s: 151 passed, 0 failed, 0 skipped (151 total)
+  Git HEAD at run time: e9d1b8e (tree clean)
+
+WHAT THE FORK SUITES PROVE (the parts that touch real mainnet state)
+  Phase0Fork        11/11 - real USD0 and USDG: EIP-3009 domain matches
+                    on-chain; third-party transferWithAuthorization works
+                    (gas ~107,918 measured earlier); replay, time-window
+                    and wrong-signer refusals; recipient-only
+                    receiveWithAuthorization; fees read from chain, not
+                    hardcoded; public circuit eval gas measured; the
+                    real factory tapes out Split3 and pays the rule table.
+  ForkPin            5/5 - test_theGenuineChainPins PASSES: on mainnet
+                    the two-leg check passes against the recorded TapeOut
+                    references, so a mainnet claim takes the RULE-TABLE
+                    path (same shape as testnet's PINNED mode); a changed
+                    shell or a swapped implementation never pins; swap
+                    after a link exists forces default split + cap.
+  ForkEval           4/4 - circuit info, direct staticcall, eval gas and
+                    truth table all readable on the real deployment.
+  QuoteDryRun        1/1 - the tier-2 tape-out quote path still executes
+                    against the fork.
+  ShellProbe         1/1 - new processor shell vs recorded reference.
+  NetlistRef         6/6 - the reference evaluator matches the chain
+                    exhaustively and rejects latch/ref/truncated/unknown.
+  Container          7/7 - container wiring, predicted address, open()
+                    guards.
+  MintPriceProbe     1/1 - mint price floor.
+
+  Local (unforked) suites in the same run, all green:
+  Pago 69/69 (incl. both payer paths, fee split, caps, ledgers),
+  PagoRule 24/24 (fallback and rule-table claims, terms hash),
+  PagoInvariant invariants 1/1 (4 invariants, 128,000 calls, 0 reverts),
+  Pago.invariant fuzz 1/1 (256 runs), Split3 18/18, DemoCircuits 2/2.
+
+SCOPE NOTE (recorded deliberately)
+  This run does NOT execute create -> pay -> claim against the deployed
+  mainnet Pago 0xd63Ae612Cf9Acb9Ac8F7801eF68E8e71068E492c itself - no
+  such test exists in the repository. The user reviewed this gap and
+  chose the existing suite as sufficient for the dry run; adding a
+  flow-level test was declined (contracts-evm/ stays frozen).
+
+STATE AT RUN TIME
+  mainnet Pago deployed: 0xd63Ae612Cf9Acb9Ac8F7801eF68E8e71068E492c,
+  15,327 bytes of code (eth_getCode), matching the testnet build size.
+  Funding for the demo (separate batch): see demo-funding-20261124.log.
+  Demo payment: NOT sent - awaiting `send mainnet demo payment`.

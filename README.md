@@ -45,7 +45,7 @@
 | **TapeOut / hardware** | [`docs/TECHNICAL.md`](docs/TECHNICAL.md#why-a-circuit) — netlists, exhaustive verification, mainnet tape-out receipts (`docs/tier2-mainnet-*.json`), costs ([`docs/RESEARCH.md`](docs/RESEARCH.md) §14, §19) |
 | **X Layer integration** | [`docs/TECHNICAL.md`](docs/TECHNICAL.md#payer-paths-and-gasless-payments) — EIP-3009 gasless path on USD₮0/USDG with its mainnet receipts, contract + addresses below |
 | **Working product** | [pago-nu.vercel.app](https://pago-nu.vercel.app/) — create, share, pay, claim, cancel, ledger, prove; [how to use it step by step](docs/PRODUCT.md#how-to-use) |
-| **Security & verification** | [`docs/TECHNICAL.md`](docs/TECHNICAL.md#security) + [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md) — 22 findings, each with its fix; `evaluatorPinned()` explained in [`docs/TECHNICAL.md`](docs/TECHNICAL.md#how-the-beacon-address-is-bound) |
+| **Security & verification** | [`docs/TECHNICAL.md`](docs/TECHNICAL.md#security) + [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md) — the two bugs found after launch, each with its fix; `evaluatorPinned()` explained in [`docs/TECHNICAL.md`](docs/TECHNICAL.md#how-the-beacon-address-is-bound) |
 
 ## Contracts and networks
 
@@ -103,7 +103,7 @@ No relay service, no hot wallet, no keeper: every submission is a manual transac
 
 ## Security fixes found after launch
 
-Twenty-two findings, each with its own write-up, fix and test — including a front-run signature, a freezable payout path and two ways an honest payer could have overpaid. Full list: [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md). The properties the tests now assert are in [`docs/TECHNICAL.md`](docs/TECHNICAL.md#security).
+Two bugs, each with its own write-up, fix and test — a gasless selector bug that would have reverted every gasless payment, and a signature front-run that could have debited a payer while leaving the link unpaid. Full list: [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md). The properties the tests now assert are in [`docs/TECHNICAL.md`](docs/TECHNICAL.md#security).
 
 **Why there is no upgrade path — and what a third bug would touch.** The immutability is deliberate: with no admin key, no proxy and no pause switch, nobody — including the team — can change a deployed contract's rules or reach funds after they leave `pay`; an upgradeable escrow would trade contract-bug risk for key risk. What a bug could affect is bounded by the mechanics: the contract holds a payment only between `pay` and `claim`, holds no standing approvals, and pays only the two tables fixed at creation. If a third bug is found, the response is the one already executed twice — fix, redeploy (≈$0.006), one pointer in `config.js`, a fresh record in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md) — and both times it was caught by this repo's tests before any user funds were affected. Until an external audit exists, the operating limit stays as [`docs/PRODUCT.md`](docs/PRODUCT.md#cost-and-market-context) puts it: **start small**.
 
@@ -157,7 +157,7 @@ For TapeOut 2026: the Pago port to X Layer (`contracts-evm/`), the two circuits 
 | [`docs/TECHNICAL.md`](docs/TECHNICAL.md) | How it works: circuits, beacon binding, payer paths, prove, security, frontend |
 | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Build record: measurements, receipts, probes, fork reproductions (§14, §17–§19, §22, §27) |
 | [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md) | Every deployment, verification and tape-out, with dates and addresses |
-| [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md) | The 22 security findings and their fixes |
+| [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md) | The two bugs found after launch and their fixes |
 | [`docs/AUDIT-PACKAGE.md`](docs/AUDIT-PACKAGE.md) | Scope, evidence and reproduction instructions for a future external auditor — no audit has been performed |
 | [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md) | The mainnet approval phrases and the run discipline |
 | [`docs/FRONTEND-HANDOFF.md`](docs/FRONTEND-HANDOFF.md) | Frontend conventions and the handoff notes |

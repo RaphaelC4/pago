@@ -33,7 +33,7 @@ Nobody can change a deployed Pago: no admin key, no proxy, no pause. The contrac
 
 ## What has already been found
 
-22 findings, each with write-up, fix and regression test: [`BUG-HISTORY.md`](BUG-HISTORY.md). Two were found after launch (a front-run signature, a freezable payout path) and both were caught by this repo's tests before user funds were affected; the response pattern is documented in [`README.md#security-fixes-found-after-launch`](../README.md#security-fixes-found-after-launch). An auditor should treat BUG-HISTORY as *prior findings already fixed*, not as remaining issues — and should not assume it is complete.
+Two findings, each with write-up, fix and regression test: [`BUG-HISTORY.md`](BUG-HISTORY.md) — a gasless selector bug and a signature front-run, both found after launch and both caught by this repo's tests before user funds were affected; the response pattern is documented in [`README.md#security-fixes-found-after-launch`](../README.md#security-fixes-found-after-launch). An auditor should treat BUG-HISTORY as *prior findings already fixed*, not as remaining issues — and should not assume it is complete.
 
 The ten contract rules and how each is implemented and tested: [`RESEARCH.md`](RESEARCH.md) §16 ("The audit — every rule, as implemented"). That review was **against the code alone, by the authors** — the strongest internal evidence, still internal.
 

@@ -71,7 +71,7 @@ Pago turns an invoice into a URL.
 
 **Business model:** a flat 0.5% fee per paid link, enforced on-chain and immutable, paid to a fixed fee account. No subscriptions, no custody float.
 
-**Why not the alternatives:** bank wires and PayPal need accounts and take days. Hosted payment-link tools, card or crypto, typically put an account, a custodian or an admin key between you and the money. Pago is a contract with no admin and no account: it settles in seconds, and anyone can verify the payout rules on-chain.
+**Why not the alternatives:** bank wires and PayPal need accounts and take days. Hosted payment-link tools, card or crypto, typically put an account, a custodian or an admin key between you and the money. Pago is a contract with no admin and no account: it settles in seconds, and anyone can verify the payout rules on-chain. The crypto payment-link tools specifically are compared fee-by-fee in the [head-to-head section](#head-to-head-crypto-payment-links) below.
 
 **Who pays whom first:** the client pays first, and the money sits in the contract (not with Pago) until anyone presses *Release*. Then the contract pays the freelancer minus the 0.5% fee. The freelancer pays only the small gas cost of creating the link and, on the gasless path, of submitting the client's signature (about $0.002 in the mainnet proof). The client pays no gas on the gasless path.
 
@@ -150,6 +150,27 @@ So Pago is built for invoices from roughly $50 to $3,000. Above about $5,000, a 
 - the average cost of sending $200 to sub-Saharan Africa is still around 9% of the amount, against a global average of about 6% (World Bank figures cited by the IMF).
 
 The IMF page does not give a stand-alone stablecoin total for Nigeria; its $59 billion figure covers crypto-asset inflows in general, so we do not use it as a stablecoin number. These figures show that Nigerians already use stablecoins for cross-border money. They do not show that anyone wants Pago specifically; see the next section.
+
+## Head-to-head: crypto payment links
+
+The table above compares Pago with bank and PayPal rails. The closer competitors are the hosted crypto payment-link tools a freelancer finds when searching for one: BitPay, Coinbase Business, CoinGate, NOWPayments, CoinPayments, BTCPay Server and Stripe's stablecoin checkout. The fee column is what each provider takes from a **$400 invoice** — the same size as the wire table above — before network gas. All figures are each company's own published pricing, read on 2026-12-02 from the dated 2026 comparisons listed at the end.
+
+| Provider | Fee on $400 | Who holds the money first | Account and geography | Payout rules anyone can verify? |
+|---|---|---|---|---|
+| **Pago** | **$2.00 (0.5%)** | **the contract — no one, until anyone presses Release** | **none: any X Layer wallet** | **yes — the rule table is in the verified source and readable on-chain** |
+| BitPay | $8.25 (2% + $0.25) | BitPay, then daily settlement to your bank | merchant account with business verification; new merchants US/CA only (EEA, UK, AU paused) | no — a terms page, changeable |
+| Coinbase Business | $4.00 (1%) | Coinbase (custodial) | US or Singapore legal entity; Coinbase Commerce closed 2026-03-31 | no — a terms page, changeable |
+| CoinGate | ≈$6.50 (1% + €0.50 + 0.5% per crypto payout) | CoinGate balance, until you withdraw | 60 countries; **the US is not one of them** | no — a terms page, changeable |
+| NOWPayments | $4.00 (1%; $6.00 with conversion) | **your wallet by default** (custody optional) | terms exclude US, EU, UK, UAE, Russia | no — a terms page, changeable |
+| CoinPayments | $2.00–$12.00 (its own pages say 0.5%–3%) | pooled wallet | account; inactivity fees apply | no — a terms page, changeable |
+| BTCPay Server | $0 + your hosting | **your wallet** | self-hosted; you run it; Bitcoin-first | open source, but the rules are your own server's configuration |
+| Stripe stablecoins | $6.00 (1.5%; $3.20 via Link) | Stripe's fiat balance | US businesses; New York excluded | no — a terms page, changeable |
+
+**Read the third column first.** Five of the seven alternatives hold your money in an account they control until they pay you out — the same freeze risk as PayPal, in a different currency. NOWPayments and BTCPay Server forward to a wallet you control, and Pago never holds it at all: the coins sit in the contract and the split is fixed before the client pays. The last column is the one Pago is built around — a client, a judge or the freelancer can read the exact payout rule on-chain in verified source, instead of trusting a pricing page that can change tomorrow.
+
+**Where the others beat Pago, plainly.** The hosted ones include the way home: BitPay settles to your bank daily in seven currencies, CoinGate and Coinbase pay out to your account, Stripe ends in fiat — Pago pays stablecoins to a wallet every time, and turning those into cash is a separate step with its own fee (see the [off-ramp guide](#getting-your-money-home-off-ramp-guide)). They have support desks, terms of service, fraud screening and licensing — BitPay is a FinCEN-registered money services business, CoinGate holds a MiCA license — and they take many coins on many chains, where Pago is one chain with two supported tokens. They also have real customers and years of operating history: this submission has zero external users, the contracts are unaudited, and the 0.5% is a design decision, not a proven market price. None of them, including Pago, can offer a chargeback — that is a property of stablecoin payments, not a feature of any one product.
+
+**Sources, read 2026-12-02** from comparisons dated 2026 that quote each provider's own pages: [Orbix, 2026-11-09](https://orbixpayments.com/guides/crypto-payment-gateway-fees), [Mintage Pay, checked 2026-11-10](https://mintagepay.com/crypto-payment-gateways-compared.html), [youraitools, 2026-11-10](https://youraitools.co/compare/crypto-payment-gateways), [Nuxo, 2026-11-14](https://nuxo.io/blog/crypto-payment-gateway-fees-compared), [AurPay, 2026-09-21](https://aurpay.net/aurspace/crypto-payment-gateway-fees-compared-2026/). Fees change, and where a provider's own pages disagree the table says so rather than picking one. Pago is not affiliated with any of these companies.
 
 ## Business reality and demand
 

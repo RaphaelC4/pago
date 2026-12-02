@@ -73,6 +73,8 @@ No relay service, no hot wallet, no keeper: every submission is a manual transac
 
 Twenty-two findings, each with its own write-up, fix and test — including a front-run signature, a freezable payout path and two ways an honest payer could have overpaid. Full list: [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md). The properties the tests now assert are in [`docs/TECHNICAL.md`](docs/TECHNICAL.md#security).
 
+**Why there is no upgrade path — and what a third bug would touch.** The immutability is deliberate: with no admin key, no proxy and no pause switch, nobody — including the team — can change a deployed contract's rules or reach funds after they leave `pay`; an upgradeable escrow would trade contract-bug risk for key risk. What a bug could affect is bounded by the mechanics: the contract holds a payment only between `pay` and `claim`, holds no standing approvals, and pays only the two tables fixed at creation. If a third bug is found, the response is the one already executed twice — fix, redeploy (≈$0.006), one pointer in `config.js`, a fresh record in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md) — and both times it was caught by this repo's tests before any user funds were affected. Until an external audit exists, the operating limit stays as [`docs/PRODUCT.md`](docs/PRODUCT.md#cost-and-market-context) puts it: **start small**.
+
 ## Tests
 
 ```powershell

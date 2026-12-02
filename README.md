@@ -56,6 +56,7 @@
 
 - **Verify the pin yourself** (mainnet): `cast call 0xE0cB4eef…A9eDC0 "evaluatorPinned()(bool)" --rpc-url https://rpc.xlayer.tech` → `true`. Testnet answers `true` against its stand-in, which is why the page says the testnet pin reference is the **MOCK** stand-in; the page never shows a bare "pinned".
 - **Every mainnet amount in this repo's demos is 0.1 USD₮0**, and every testnet amount is MOCK pUSD. The contract, its source, the deploy records and all receipts are in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md) and [`docs/RESEARCH.md`](docs/RESEARCH.md).
+- **The repo source and the explorer agree — for both mainnet contracts.** `contracts-evm/src/Pago.sol` is exactly what OKLink now publishes for the circuit-2 Pago `0x5c464E4f…` ("Contract source code verified", 2026-12-02; three pre-submit proofs recorded in [`verify-oklink/SUBMIT-circuit2.md`](contracts-evm/verify-oklink/SUBMIT-circuit2.md)). The page's pointer `0xE0cB4eef…` judges circuit 1, and its exact build is frozen and verified as [`verify-oklink/Pago-receive.*`](contracts-evm/verify-oklink/SUBMIT-receive.md) — so a reader comparing source to explorer is comparing the right file either way.
 
 ## Payer paths
 

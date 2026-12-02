@@ -189,6 +189,7 @@ one transaction, no mint/buy/swap, because the hardware already existed.
 | Deploy tx | `0xd61973c219c495969e479d03e8613168120652dd5ce4061c3c6ac2a3bc857101` (block 77,408,239, status 1, 3,573,553 gas) |
 | Cost | 0.0000715 OKB ≈ **$0.006** actual (deployer 0.006986 → 0.006915 OKB; nothing bought) |
 | Code size | 15,417 bytes |
+| Verification | OKLink **"Contract source code verified"** (2026-12-02, solc v0.8.28+commit.7893614a, optimizer 200 runs, MIT) — inputs and the three pre-submit proofs in [`verify-oklink/SUBMIT-circuit2.md`](../contracts-evm/verify-oklink/SUBMIT-circuit2.md), screenshot `docs/screenshots/oklink-verified-mainnet-circuit2.jpeg` |
 | Pairing | processor `0xDd6BB6fb…c2f4`, `circuitId = 2`, fee 50 bps → `0x7FCe520D…09b62`, USD₮0 + USDG at 6 decimals, unpinned cap 10,000 tokens |
 
 Preflight ran read-only before the transaction existed (shell codehash,

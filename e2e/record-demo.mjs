@@ -482,6 +482,12 @@ const CARDS_SPEC = [
     sub: `Every payout runs through a hardware-checked circuit. The netlist hash, allowlisted processor, and circuit id are printed on the receipt.`,
   },
   {
+    name: "c4b-circuit2",
+    eyebrow: "Circuit 2 · Mainnet",
+    head: `Did the payment<br><span class="g">reach 500 steps?</span>`,
+    sub: `AmountAtLeast — taped out to X Layer mainnet on 2026-12-02. Ten input bits, sixteen NAND gates, one output — and it decides which payout table pays.`,
+  },
+  {
     name: "c5-impact",
     eyebrow: "Why it matters",
     head: `Minutes, not banking days.<br><span class="g">No middleman.</span>`,

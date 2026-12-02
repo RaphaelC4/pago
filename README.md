@@ -8,7 +8,7 @@
 
 **Who it's for.** Freelancers, developers, designers and small agencies in emerging markets (starting with Nigeria) who invoice foreign clients and already receive, or can receive, stablecoins — and their foreign clients, who should be able to pay without learning crypto.
 
-**Try it:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) — mainnet: append `?chainId=196`; the default is X Layer testnet (chain 1952), where every token is labelled **MOCK**.
+**Try it:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) — opens on **X Layer mainnet** (chain 196) by default; append `?chainId=1952` for testnet, where every token is labelled **MOCK**.
 
 **Status (2026-12-02):** live on X Layer mainnet, contract verified, circuit 2 taped out. Demo: [video](https://youtu.be/rrMcJJy0RnA) · [circuit-2 demo invoice](https://pago-nu.vercel.app/xlayer.html?chainId=196&circuit=2#pay/pago-261202-c2demo01). The full argument — problem, story, cost, business math, off-ramp, limits — is in [`docs/PRODUCT.md`](docs/PRODUCT.md); how the circuits, the pin check, the gasless path and the frontend work is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md). This README is the map.
 
@@ -70,7 +70,7 @@
 | **Claim transaction** — shows the claim and both transfers | [`0xeb7fdf08…e9862`](https://www.oklink.com/xlayer/tx/0xeb7fdf08abfcc15ca46807811ac3a88823d05f1d8050ce903ef95fc5f0ea9862) |
 | **Processor** — one contract hosts both circuits | [`0xDd6BB6f…c2f4`](https://www.oklink.com/xlayer/address/0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4) |
 
-The same route is reachable from the app itself: the header carries a **Circuit 2 demo** button on both the landing page and the payment page.
+The same route is reachable from the app itself: the payment page's header carries a **Circuit 2 demo** button. It appears on mainnet only — hidden while testnet is selected, because the demo names a mainnet contract and testnet's own circuit 2 is the MOCK stand-in — and it lives on the payment page rather than the landing header.
 
 ### Which app link and which contract use which circuit
 
@@ -78,7 +78,7 @@ The same route is reachable from the app itself: the header carries a **Circuit 
 |---|---|---|
 | **Public app** — [pago-nu.vercel.app](https://pago-nu.vercel.app/) (default route) | [`0xE0cB4eef…eDC0`](https://www.oklink.com/xlayer/address/0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0) | **circuit 1 — Split3**; the pay card says `Split3 rule` |
 | **Circuit 2 demo route** — `xlayer.html?chainId=196&circuit=2` | [`0x5c464E4f…D4C9`](https://www.oklink.com/xlayer/address/0x5c464E4f392187035B380445663c7C0cdB94D4C9) | **circuit 2 — AmountAtLeast**; the pay card says `Amount rule` |
-| **Testnet** — default testnet route | [`0x51758C07…8396`](https://www.oklink.com/xlayer-test/address/0x51758C07fCe03F75F767B0AD7d279de2334e8396) | **circuit 2 — AmountAtLeast** against the labelled **MOCK** stand-in |
+| **Testnet** — `?chainId=1952` | [`0x51758C07…8396`](https://www.oklink.com/xlayer-test/address/0x51758C07fCe03F75F767B0AD7d279de2334e8396) | **circuit 2 — AmountAtLeast** against the labelled **MOCK** stand-in |
 
 The public app's pointer was not migrated: `frontend/config.js` still names the circuit-1 Pago for chain 196, and circuit 2 is selected only by the explicit `circuit=2` query parameter.
 

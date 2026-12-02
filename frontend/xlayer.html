@@ -314,8 +314,11 @@
            AmountAtLeast, opened on its recorded demo invoice. Deliberately not
            a data-tab, so it stays on screen at every width — it is the only
            entry point to that deployment, and the public app's own pointer
-           stays on circuit 1. -->
-      <a class="btn btn-sm" href="xlayer.html?chainId=196&amp;circuit=2#pay/pago-261202-c2demo01"><span>Circuit 2 demo</span></a>
+           stays on circuit 1. It lives on the payment page alone, not on the
+           landing header. paintStatic() hides it off mainnet: the demo names
+           a mainnet contract, and testnet's own circuit 2 is the MOCK
+           stand-in, so showing it there would promise the wrong thing. -->
+      <a class="btn btn-sm" data-circuit2-demo href="xlayer.html?chainId=196&amp;circuit=2#pay/pago-261202-c2demo01"><span>Circuit 2 demo</span></a>
       <div class="lp-appbar">
         <!-- One pill carries the whole network readout — status dot, the label
              xlayer.js paints (including "chain unreachable" when the RPC dies)
@@ -387,6 +390,6 @@
 
 <!-- One module runs both documents; here it boots the payment card alone.
      The share card's QR helper lives with the site, which owns sharing now. -->
-<script type="module" src="xlayer.js?v=20261202a"></script>
+<script type="module" src="xlayer.js?v=20261202b"></script>
 </body>
 </html>

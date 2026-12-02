@@ -59,10 +59,14 @@ import { loadCircuit, runProof, MAX_INPUT_BITS, VECTORS_PER_ROUND } from "./prov
 /* ── configuration ──────────────────────────────────────────────────────── */
 
 /* `chainId` in the URL selects the configured network; the public default is
-   testnet. Network labels and wallet requests always come from this id. */
-const NETWORKS = [XLAYER.pago.testnet, XLAYER.pago.mainnet].filter(Boolean);
+   MAINNET, so an unqualified visit shows the real deployment rather than the
+   MOCK stand-in. Testnet stays one select away (or ?chainId=1952) and keeps
+   its MOCK labelling whenever it is chosen. Network labels and wallet
+   requests always come from this id. Mainnet is listed first so the switcher
+   opens on the same network the page did. */
+const NETWORKS = [XLAYER.pago.mainnet, XLAYER.pago.testnet].filter(Boolean);
 const requestedChainId = Number(new URLSearchParams(location.search).get("chainId"));
-const baseNet = NETWORKS.find((entry) => entry.chainId === requestedChainId) || XLAYER.pago.testnet;
+const baseNet = NETWORKS.find((entry) => entry.chainId === requestedChainId) || XLAYER.pago.mainnet;
 
 /* `circuit=2` on mainnet points this page at the SECOND mainnet Pago — the
    one pinned to AmountAtLeast — and changes nothing else: same chain, same
@@ -1038,8 +1042,8 @@ const statusName = (link) => STATUS[Number(link.status)] || "Open";
 const payUrlFor = (id) => {
   const u = new URL("xlayer.html", location.href);
   /* The shared link must name the network it was created on: copy, QR and
-     navigator.share all take this URL, and without the query a mainnet
-     payment link opens on the default testnet and reports "no link with that
+     navigator.share all take this URL, and without the query a testnet
+     payment link opens on the default mainnet and reports "no link with that
      id". */
   u.search = location.search;
   u.hash = `pay/${encodeURIComponent(id)}`;
@@ -2510,11 +2514,19 @@ function paintStatic() {
   const safety = $("#footerSafetyNote");
   if (safety) safety.textContent = `${CHAIN_ID === 196 ? NETWORK_LABEL : `Demo on ${NETWORK_LABEL}`} — check the contract address on the explorer before you pay.`;
 
+  /* The circuit-2 demo entry point names a MAINNET contract and a MAINNET
+     invoice, so it is shown only while mainnet is selected. On testnet the
+     button would promise a circuit-2 demo this page cannot be about —
+     testnet's own circuit 2 is the MOCK stand-in — and pressing it would
+     silently jump networks. Inline display rather than the hidden attribute:
+     .btn sets display:inline-flex, which beats [hidden]'s UA rule. */
+  $$("[data-circuit2-demo]").forEach((el) => { el.style.display = CHAIN_ID === 196 ? "" : "none"; });
+
   /* The create form's fallback paragraph names the circuit THIS network
      runs — mainnet's Split3 checks the rule table's 100% sum, testnet's
      AmountAtLeast checks the credited amount against the threshold — never
      the other network's rule (same rule as the pay card's rule sentence).
-     The static HTML carries the testnet wording because testnet is the
+     The static HTML carries the mainnet wording because mainnet is the
      public default (the chainId comment at the top of this file). */
   const fallbackCopy = $("#splitFallbackCopy");
   if (fallbackCopy) {

@@ -531,10 +531,6 @@ html.splash-on .tabbar{opacity:0}
     <div class="header-right">
       <a class="btn btn-sm" data-tab="create" href="#create"><span>Create a link</span></a>
       <a class="btn btn-sm" data-tab="ledger" href="#ledger"><span>My links</span></a>
-      <!-- The circuit-2 demo: a separate mainnet Pago pinned to AmountAtLeast,
-           opened on its recorded demo invoice. Not a data-tab, so it survives
-           the phone breakpoint that drops the two section links above. -->
-      <a class="btn btn-sm" href="xlayer.html?chainId=196&amp;circuit=2#pay/pago-261202-c2demo01"><span>Circuit 2 demo</span></a>
       <button class="icon-btn bell-btn" id="bellBtn" type="button" title="Activity"
               aria-label="Recent payment activity" aria-expanded="false" aria-controls="activityPanel">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.9a4.1 4.1 0 0 0-4.1 4.1c0 3.9-1.7 5.1-1.7 5.1h11.6s-1.7-1.2-1.7-5.1A4.1 4.1 0 0 0 8 1.9Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M6.6 13.1a1.6 1.6 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
@@ -578,7 +574,7 @@ html.splash-on .tabbar{opacity:0}
   <div class="wrap">
     <section class="hero lp-hero">
       <div class="hero-copy">
-        <span class="lp-chip"><i aria-hidden="true"></i>Live on X Layer testnet/TapeOut</span>
+        <span class="lp-chip"><i aria-hidden="true"></i>Live on X Layer mainnet/TapeOut</span>
         <h1 class="lp-title">Send a link.<br><span class="accent">Get paid.</span></h1>
         <p class="lede lp-lede">Ask for money like you'd send a message — no sign-up. Share the link: they pay from their wallet, and the money lands on X Layer with a receipt you can check on chain. No admin keys, and funds only move through the contract.</p>
         <div class="hero-actions">
@@ -834,7 +830,7 @@ html.splash-on .tabbar{opacity:0}
                 <p class="split-help">These shares are the <strong>rule table</strong> &mdash; they must add up to 100%. A blank address means your connected wallet, so that share goes to you.</p>
                 <details class="split-fallback">
                   <summary>What if the circuit fails?</summary>
-                  <p>Every link also carries a <strong>default table</strong> that always pays 100% to your wallet. <span id="splitFallbackCopy">The AmountAtLeast circuit checks the credited amount against the threshold when the payment is made</span>; if the check fails &mdash; or the circuit cannot be reached &mdash; the default table pays out instead, so the money is never stuck.</p>
+                  <p>Every link also carries a <strong>default table</strong> that always pays 100% to your wallet. <span id="splitFallbackCopy">The Split3 circuit checks the rule table when the payment is made</span>; if the check fails &mdash; or the circuit cannot be reached &mdash; the default table pays out instead, so the money is never stuck.</p>
                 </details>
               </div>
             </div>
@@ -954,7 +950,7 @@ html.splash-on .tabbar{opacity:0}
   <span class="lp-foot-mark" aria-hidden="true">Pago</span>
   <div class="wrap footer-bar">
     <span>© 2026 Pago · Payment links on X Layer</span>
-    <span id="footerSafetyNote">Demo on X Layer testnet — check the contract address on the explorer before you pay.</span>
+    <span id="footerSafetyNote">X Layer mainnet — check the contract address on the explorer before you pay.</span>
   </div>
 </footer>
 
@@ -1015,7 +1011,7 @@ html.splash-on .tabbar{opacity:0}
 <!-- The share card draws its QR here; the module below owns routing, the
      form, the ledger and the share card for this document. -->
 <script defer src="vendor/qrcode.js"></script>
-<script type="module" src="xlayer.js?v=20261202a"></script>
+<script type="module" src="xlayer.js?v=20261202b"></script>
 
 </body>
 </html>

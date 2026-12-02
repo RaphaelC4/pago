@@ -2415,6 +2415,11 @@ OKB $82.38 (CoinGecko `simple/price`); pool spot ≈ $82.55. **The payer spends
 | rule split | (payee, payee, payee) shares 10/6/4 — every seat on the payee, so the recovery plan holds whatever the verdict |
 | `termsHash` | `0xd2ea5954dc8bf79b5f7811ba4c6c796e5bd33c8814ddda25eacf91efb1893ab1` |
 
+**Status 2026-12-02:** the all-payee rule split above is the flaw this demo
+left behind — `pago-261202-c2demo01` reran the same 0.1 USD₮0 claim on the
+circuit-2 Pago with two tables sharing no address, so the verdict changed
+who got paid ([`DEPLOYMENTS.md`](DEPLOYMENTS.md#mainnet--circuit-2-demo-payment-2026-12-02)).
+
 ### Phase A — funding the payer (5 txs, all status 1)
 
 | # | tx | block | gas | what |

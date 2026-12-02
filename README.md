@@ -10,7 +10,7 @@
 
 **Try it:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) — mainnet: append `?chainId=196`; the default is X Layer testnet (chain 1952), where every token is labelled **MOCK**.
 
-**Status (2026-12-02):** live on X Layer mainnet, contract verified, circuit 2 taped out. Demo: [video](https://youtu.be/rrMcJJy0RnA). The full argument — problem, story, cost, business math, off-ramp, limits — is in [`docs/PRODUCT.md`](docs/PRODUCT.md); how the circuits, the pin check, the gasless path and the frontend work is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md). This README is the map.
+**Status (2026-12-02):** live on X Layer mainnet, contract verified, circuit 2 taped out. Demo: [video](https://youtu.be/rrMcJJy0RnA) · [circuit-2 demo invoice](https://pago-nu.vercel.app/xlayer.html?chainId=196&circuit=2#pay/pago-261202-c2demo01). The full argument — problem, story, cost, business math, off-ramp, limits — is in [`docs/PRODUCT.md`](docs/PRODUCT.md); how the circuits, the pin check, the gasless path and the frontend work is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md). This README is the map.
 
 ## What Pago does for you
 
@@ -51,12 +51,43 @@
 
 | Network | Pago | Processor | Token | Status |
 |---|---|---|---|---|
-| **X Layer mainnet** (196) | [`0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`](https://www.oklink.com/xlayer/address/0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0) (verified) | [`0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4`](https://www.oklink.com/xlayer/address/0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4) | USD₮0 `0x0d07…569f`, USDG `0x863d…6b10` | **live** — circuit 1 (Split3) + circuit 2 (AmountAtLeast) on the processor; Pago judges circuit 1 |
+| **X Layer mainnet** (196) | [`0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0`](https://www.oklink.com/xlayer/address/0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0) (verified) | [`0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4`](https://www.oklink.com/xlayer/address/0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4) | USD₮0 `0x779Ded0c…3736`, USDG `0x4ae46a50…2dc8` | **live** — the public app's contract; judges **circuit 1 (Split3)** |
+| **X Layer mainnet — circuit 2** (196) | [`0x5c464E4f392187035B380445663c7C0cdB94D4C9`](https://www.oklink.com/xlayer/address/0x5c464E4f392187035B380445663c7C0cdB94D4C9) (verified) | [`0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4`](https://www.oklink.com/xlayer/address/0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4) (the same processor) | USD₮0 `0x779Ded0c…3736`, USDG `0x4ae46a50…2dc8` | **live** — a **separate** deployment; judges **circuit 2 (AmountAtLeast)** · [demo invoice →](https://pago-nu.vercel.app/xlayer.html?chainId=196&circuit=2#pay/pago-261202-c2demo01) |
 | **X Layer testnet** (1952) | [`0x51758C07fCe03F75F767B0AD7d279de2334e8396`](https://www.oklink.com/xlayer-test/address/0x51758C07fCe03F75F767B0AD7d279de2334e8396) | stand-in `0x70B5…2938` | pUSD — **MOCK** | testnet: AmountAtLeast is circuit 2 here |
 
-- **Verify the pin yourself** (mainnet): `cast call 0xE0cB4eef…A9eDC0 "evaluatorPinned()(bool)" --rpc-url https://rpc.xlayer.tech` → `true`. Testnet answers `true` against its stand-in, which is why the page says the testnet pin reference is the **MOCK** stand-in; the page never shows a bare "pinned".
+- **Verify the pin yourself** (mainnet): `cast call 0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0 "evaluatorPinned()(bool)" --rpc-url https://rpc.xlayer.tech` → `true`; the circuit-2 Pago `0x5c464E4f392187035B380445663c7C0cdB94D4C9` answers `true` the same way (both read 2026-12-02). Testnet answers `true` against its stand-in, which is why the page says the testnet pin reference is the **MOCK** stand-in; the page never shows a bare "pinned".
 - **Every mainnet amount in this repo's demos is 0.1 USD₮0**, and every testnet amount is MOCK pUSD. The contract, its source, the deploy records and all receipts are in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md) and [`docs/RESEARCH.md`](docs/RESEARCH.md).
 - **The repo source and the explorer agree — for both mainnet contracts.** `contracts-evm/src/Pago.sol` is exactly what OKLink now publishes for the circuit-2 Pago `0x5c464E4f…` ("Contract source code verified", 2026-12-02; three pre-submit proofs recorded in [`verify-oklink/SUBMIT-circuit2.md`](contracts-evm/verify-oklink/SUBMIT-circuit2.md)). The page's pointer `0xE0cB4eef…` judges circuit 1, and its exact build is frozen and verified as [`verify-oklink/Pago-receive.*`](contracts-evm/verify-oklink/SUBMIT-receive.md) — so a reader comparing source to explorer is comparing the right file either way.
+
+## Circuit 2 demo
+
+**Circuit 2 is taped out on X Layer mainnet, and a separate mainnet Pago deployment uses it.** That deployment is *not* the contract the public app points at — the distinction is deliberate and the two are never mixed.
+
+| | |
+|---|---|
+| **Contract** — verified source on OKLink, 2026-12-02 | [`0x5c464E4f392187035B380445663c7C0cdB94D4C9`](https://www.oklink.com/xlayer/address/0x5c464E4f392187035B380445663c7C0cdB94D4C9) — pinned to **circuit 2 (AmountAtLeast)** |
+| **Demo invoice** — opens the app's *Circuit 2 demo* route | [`pago-261202-c2demo01`](https://pago-nu.vercel.app/xlayer.html?chainId=196&circuit=2#pay/pago-261202-c2demo01) |
+| **Claim transaction** — shows the claim and both transfers | [`0xeb7fdf08…e9862`](https://www.oklink.com/xlayer/tx/0xeb7fdf08abfcc15ca46807811ac3a88823d05f1d8050ce903ef95fc5f0ea9862) |
+| **Processor** — one contract hosts both circuits | [`0xDd6BB6f…c2f4`](https://www.oklink.com/xlayer/address/0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4) |
+
+The same route is reachable from the app itself: the header carries a **Circuit 2 demo** button on both the landing page and the payment page.
+
+### Which app link and which contract use which circuit
+
+| Where | Contract | Circuit |
+|---|---|---|
+| **Public app** — [pago-nu.vercel.app](https://pago-nu.vercel.app/) (default route) | [`0xE0cB4eef…eDC0`](https://www.oklink.com/xlayer/address/0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0) | **circuit 1 — Split3**; the pay card says `Split3 rule` |
+| **Circuit 2 demo route** — `xlayer.html?chainId=196&circuit=2` | [`0x5c464E4f…D4C9`](https://www.oklink.com/xlayer/address/0x5c464E4f392187035B380445663c7C0cdB94D4C9) | **circuit 2 — AmountAtLeast**; the pay card says `Amount rule` |
+| **Testnet** — default testnet route | [`0x51758C07…8396`](https://www.oklink.com/xlayer-test/address/0x51758C07fCe03F75F767B0AD7d279de2334e8396) | **circuit 2 — AmountAtLeast** against the labelled **MOCK** stand-in |
+
+The public app's pointer was not migrated: `frontend/config.js` still names the circuit-1 Pago for chain 196, and circuit 2 is selected only by the explicit `circuit=2` query parameter.
+
+### Both verdicts — and which one carries real mainnet money
+
+- **Rejected — exercised with real mainnet funds.** `pago-261202-c2demo01` paid **0.1 USD₮0** = 0 whole-token steps, under the taped threshold of 500, so the circuit refused it: `LinkClaimed(…, 99500, 500, false)` and the **default table `20/0/0`** paid — 99,500 to the fee wallet plus a 500 fee, **neither rule seat received a single unit**. Claim tx above; the full six-transaction run is in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md#mainnet--circuit-2-demo-payment-2026-12-02).
+- **Accepted — NOT exercised with real mainnet funds.** At or above 500 USD₮0 the circuit passes and the **rule table `10/10/0`** pays instead. That needs ≥500 USD₮0 ≈ $500, which this demo did not spend. The evidence is the testnet pair `pago-261201-212835-a` (500.00 → rule table paid, payee 248.75) against `pago-261201-212835-b` (400.00 → default paid, payee 398.00) on identical `10/6/4` tables, plus [`Circuit2Fork.t.sol`](contracts-evm/test/Circuit2Fork.t.sol) — 4/4 against real mainnet state.
+
+The full record for both contracts — deploy txs, tables, read-backs and cost — is in [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md).
 
 ## Payer paths
 

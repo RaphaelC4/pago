@@ -310,6 +310,12 @@
     <div class="header-right">
       <a class="btn btn-sm" data-tab="create" href="pago-onboarding.html#create"><span>Create a link</span></a>
       <a class="btn btn-sm" data-tab="ledger" href="pago-onboarding.html#ledger"><span>My links</span></a>
+      <!-- The circuit-2 demo route: the OTHER mainnet Pago, the one pinned to
+           AmountAtLeast, opened on its recorded demo invoice. Deliberately not
+           a data-tab, so it stays on screen at every width — it is the only
+           entry point to that deployment, and the public app's own pointer
+           stays on circuit 1. -->
+      <a class="btn btn-sm" href="xlayer.html?chainId=196&amp;circuit=2#pay/pago-261202-c2demo01"><span>Circuit 2 demo</span></a>
       <div class="lp-appbar">
         <!-- One pill carries the whole network readout — status dot, the label
              xlayer.js paints (including "chain unreachable" when the RPC dies)

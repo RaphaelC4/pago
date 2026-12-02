@@ -182,4 +182,22 @@ timeline; captions optional but recommended (judges watch muted).
    processor `0xDd6BB6fbda8ee867EF838bbE56ebA7d1EcC2c2f4`, circuit IDs `1`
    and `2` (the video now shows both — the Dec 2 mainnet claim ran on
    circuit 2), video attached — before **Dec 7 2026 23:59 UTC**.
+
+   Paste-ready for any free-text field:
+
+   > Circuit 2 (AmountAtLeast) is taped out on X Layer mainnet, and a
+   > **separate** mainnet Pago deployment uses it:
+   > `0x5c464E4f392187035B380445663c7C0cdB94D4C9` (verified source).
+   > Its mainnet demo invoice `pago-261202-c2demo01` paid 0.1 USD₮0 — 0
+   > steps, under the taped 500 threshold — so the circuit refused and the
+   > default table `20/0/0` paid; claim showing both transfers:
+   > https://www.oklink.com/xlayer/tx/0xeb7fdf08abfcc15ca46807811ac3a88823d05f1d8050ce903ef95fc5f0ea9862
+   > — demo route: https://pago-nu.vercel.app/xlayer.html?chainId=196&circuit=2#pay/pago-261202-c2demo01
+   > (also the header's "Circuit 2 demo" button). The public app
+   > https://pago-nu.vercel.app/ still points at the circuit-1 Pago
+   > `0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0` and was not changed.
+   > The accepted side (≥500 USD₮0 → rule table `10/10/0` pays) was **not**
+   > exercised with real mainnet funds; it is covered by the testnet pair
+   > `pago-261201-212835-a`/`-b` and `Circuit2Fork.t.sol` (4/4 against real
+   > mainnet state).
 3. README rewrite (Claude) shares the story spine above.

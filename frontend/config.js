@@ -250,6 +250,22 @@ export const XLAYER = {
       netlistHash: "0xa593ea65a0b457237eb079b0e51f27911b3bd5c70653108796ef540848fb343f",
       circuitBeacon: "0xf70d1ed4f62CF3780157B0b421b7E2F45bD0991C",
       implementation: "0x977f217887E085D298Cb3819cDAD5A0ee35F29B2",
+
+      /* The SECOND mainnet Pago: a separate contract, same processor (which
+         hosts both circuits), same tokens, same 0.5% fee account — pinned to
+         circuit 2 (AmountAtLeast) instead of circuit 1 (Split3). Reached only
+         when the URL carries ?chainId=196&circuit=2. The `pago` pointer above
+         stays on circuit 1, so the public app is never redirected here by
+         anything but this explicit parameter. Record: docs/DEPLOYMENTS.md,
+         "Mainnet — circuit-2 demo payment" (verified source on OKLink,
+         2026-12-02). */
+      circuit2: {
+        pago: "0x5c464E4f392187035B380445663c7C0cdB94D4C9",
+        circuitId: 2,
+        netlistHash: "0x75bb900dfccf1f7ab81531ca661fbb92f54367e27f445a4bbc2facc0cd5afcae",
+        demoLinkId: "pago-261202-c2demo01",
+        demoClaimTx: "0xeb7fdf08abfcc15ca46807811ac3a88823d05f1d8050ce903ef95fc5f0ea9862",
+      },
     },
   },
 
@@ -269,11 +285,13 @@ export const XLAYER = {
     shareStepBps: 500, // each share is counted in 5% steps
   },
 
-  /* The AmountAtLeast payment rule - the amount-threshold circuit, taped
+  /* The AmountAtLeast payment rule - the amount-threshold circuit. Taped
      out as circuit id 2 on testnet's stand-in (2026-12-01; netlistHash in
-     the testnet block above) and NOT yet on mainnet: the mainnet card keeps
-     describing Split3 until its own gated deploy flips config.pago and
-     circuitId. The shape below is fixed by the circuit itself and matches
+     the testnet block above) AND on mainnet (2026-12-02), where the separate
+     Pago in `pago.mainnet.circuit2` uses it. The default mainnet pointer
+     stays on Split3 (circuit 1); the app reaches circuit 2 only through
+     ?chainId=196&circuit=2, which is what keeps the public app on circuit 1.
+     The shape below is fixed by the circuit itself and matches
      contracts-evm/src/circuits/AmountAtLeast.sol. */
   amountAtLeast: {
     circuitId: 2,

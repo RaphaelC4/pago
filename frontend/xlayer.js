@@ -62,7 +62,19 @@ import { loadCircuit, runProof, MAX_INPUT_BITS, VECTORS_PER_ROUND } from "./prov
    testnet. Network labels and wallet requests always come from this id. */
 const NETWORKS = [XLAYER.pago.testnet, XLAYER.pago.mainnet].filter(Boolean);
 const requestedChainId = Number(new URLSearchParams(location.search).get("chainId"));
-const NET = NETWORKS.find((entry) => entry.chainId === requestedChainId) || XLAYER.pago.testnet;
+const baseNet = NETWORKS.find((entry) => entry.chainId === requestedChainId) || XLAYER.pago.testnet;
+
+/* `circuit=2` on mainnet points this page at the SECOND mainnet Pago — the
+   one pinned to AmountAtLeast — and changes nothing else: same chain, same
+   tokens, same fee account, same processor (which hosts both circuits). The
+   public app never carries this parameter, so its circuit-1 pointer in
+   config.js is never moved by this route; other networks ignore the parameter
+   entirely, because their own config already names the circuit they run.
+   CIRCUIT2 is what the demo copy and the rule sentence key off — never the
+   chain id, because both circuits now live on chain 196. */
+const requestedCircuit = Number(new URLSearchParams(location.search).get("circuit"));
+const CIRCUIT2 = baseNet.chainId === 196 && requestedCircuit === 2 && !!baseNet.circuit2;
+const NET = CIRCUIT2 ? { ...baseNet, ...baseNet.circuit2 } : baseNet;
 const CHAIN_ID = NET.chainId;
 const CHAIN_HEX = "0x" + CHAIN_ID.toString(16);
 const PAGO = NET.pago;
@@ -591,14 +603,17 @@ function paymentRulesMarkup(link, policy) {
   const testnetReferences = CHAIN_ID === 1952
     ? `<p class="rule-note">Circuit beacon (MOCK): <span class="mono">${esc(NET.circuitBeaconMock)}</span>. testnet pin reference is the MOCK stand-in; mainnet uses the recorded TapeOut references.</p>`
     : "";
-  /* What the circuit judges differs per network, so the card says what THIS
-     network's circuit does — never the other one's rule: mainnet runs
-     Split3 (circuit 1: the shares must total 100%), testnet runs
-     AmountAtLeast (circuit 2: the payment must reach the threshold). The
-     threshold is derived from config's circuit metadata (thresholdSteps ×
-     step), never typed into the copy, so the sentence cannot drift from
-     the netlist the chain serves. */
-  const amountRule = CHAIN_ID !== 196;
+  /* What the circuit judges is a property of the circuit, not of the chain —
+     and both circuits now live on chain 196, so a chain test would name the
+     wrong rule on the circuit-2 route. Circuit 2 (AmountAtLeast) checks the
+     payment against the threshold; circuit 1 (Split3) checks that the shares
+     total 100%. The card therefore keys off the circuit this page is actually
+     pointed at — testnet runs circuit 2, mainnet's public pointer runs circuit
+     1, mainnet's ?circuit=2 route runs circuit 2 — and never prints the other
+     circuit's rule. The threshold is derived from config's circuit metadata
+     (thresholdSteps × step), never typed into the copy, so the sentence
+     cannot drift from the netlist the chain serves. */
+  const amountRule = NET.circuitId === 2;
   const threshold = BigInt(XLAYER.amountAtLeast.step) * BigInt(XLAYER.amountAtLeast.thresholdSteps);
   const ruleSentence = amountRule
     ? `Checks whether the payment reaches ${fmt(threshold)} ${esc(TOKEN_LABEL)} — the amount circuit's threshold (${esc(NETWORK_LABEL)}${circuitId}).`
@@ -612,6 +627,35 @@ function paymentRulesMarkup(link, policy) {
     <div class="pay-rule-row"><b>Default table</b><div><div class="rule-share-list">${splitRowsMarkup(link.defaultSplit, link.creator)}</div><span class="rule-note">Applies whenever the check does not pass.</span></div></div>
     <div class="pay-rule-row"><b>Cap</b><div><strong>${fmt(cap)} ${esc(TOKEN_LABEL)}</strong><span class="rule-note">${esc(enforcement)}</span></div></div>
     <p class="rule-fallback">If the rule check fails at payout time — or the circuit cannot be reached — this default table applies instead, so the link can never freeze.</p>
+  </section>`;
+}
+
+/* The circuit-2 route's own explainer, printed on every invoice this route
+   serves. It exists because that deployment is NOT the public app's: a judge
+   landing here has to be told which contract they are reading, which circuit
+   it runs, and what both verdicts look like — including which one has real
+   mainnet money behind it and which one deliberately does not. Every address,
+   figure and hash below is copied from docs/DEPLOYMENTS.md ("Mainnet —
+   circuit-2 demo payment"); none of it is computed here, so the card cannot
+   drift from the record. */
+function circuit2DemoMarkup(link) {
+  const demoToken = (TOKEN_OPTIONS.find((entry) => entry.address.toLowerCase() === link.token.toLowerCase()) || {}).symbol || TOKEN_LABEL;
+  const claimTxUrl = txUrl(NET.demoClaimTx);
+  return `<section class="pay-rule-card" aria-label="Circuit 2 demo">
+    <div class="pay-rule-title"><span>Circuit 2 demo</span><span class="rule-tag">Amount rule</span></div>
+    <div class="pay-rule-row"><b>What this is</b><div>
+      <div>Circuit 2 (<strong>AmountAtLeast</strong>) is taped out on X Layer mainnet, and a <strong>separate</strong> mainnet Pago uses it &mdash; the contract this page reads: <span class="mono" title="${esc(PAGO)}">${esc(PAGO)}</span>.</div>
+      <span class="rule-note">The public app at pago-nu.vercel.app points at the circuit-1 Pago <span class="mono">0xE0cB4eefd3CFec0bE0399cBbf0D4FA5611A9eDC0</span> and labels it <em>Split3 rule</em>. This route is the only thing that reads the circuit-2 contract; the public app was not changed. <a href="${esc(`${NET.explorer}/address/${PAGO}`)}" target="_blank" rel="noopener">Verified source on OKLink</a>.</span>
+      <span class="rule-note">Same processor <span class="mono">${esc(NET.processor)}</span>, same tokens, same ${NET.feeBps / 100}% fee &mdash; only the circuit differs.</span>
+    </div></div>
+    <div class="pay-rule-row"><b>Rejected</b><div>
+      <div>The recorded demo invoice <span class="mono">${esc(NET.demoLinkId)}</span> paid <strong>0.1 ${esc(demoToken)}</strong> &mdash; 0 whole-token steps, under the taped threshold of 500 &mdash; so the circuit refused it and the <strong>default table</strong> <span class="mono">20/0/0</span> paid: 99,500 to the fee wallet plus a 500 fee, and <strong>neither rule seat received a single unit</strong>. That is the invoice below.</div>
+      <span class="rule-note">Read back as <span class="mono">LinkClaimed(&hellip;, 99500, 500, false)</span> &mdash; claim <a href="${esc(claimTxUrl)}" target="_blank" rel="noopener">${truncate(NET.demoClaimTx, 10, 6)}</a>.</span>
+    </div></div>
+    <div class="pay-rule-row"><b>Accepted</b><div>
+      <div>At or above 500 ${esc(demoToken)} the circuit passes and the <strong>rule table</strong> <span class="mono">10/10/0</span> pays instead. <strong>This side was not exercised with real mainnet funds</strong> &mdash; it needs &ge;500 ${esc(demoToken)} &asymp; $500, which this demo did not spend.</div>
+      <span class="rule-note">What covers it instead: the testnet pair <span class="mono">pago-261201-212835-a</span> (500.00 &rarr; rule table paid, payee 248.75) against <span class="mono">-b</span> (400.00 &rarr; default paid, payee 398.00) on identical <span class="mono">10/6/4</span> tables; and <span class="mono">Circuit2Fork.t.sol</span>, 4/4 against real mainnet state.</span>
+    </div></div>
   </section>`;
 }
 
@@ -1461,7 +1505,11 @@ async function renderPay(id) {
 
     <div class="pay-desc"><b>for</b>${esc(link.description)}</div>`;
 
-  card.innerHTML = `${head}${prelude}${facts}${details}
+  /* The circuit-2 route announces itself on every invoice it serves, right
+     under the card's head, so nobody has to work out which contract and
+     which circuit they are reading. */
+  const demoBlock = CIRCUIT2 ? circuit2DemoMarkup(link) : "";
+  card.innerHTML = `${head}${demoBlock}${prelude}${facts}${details}
     <div class="pay-actions" id="payActions"></div>
     <p class="wallet-note" id="payNote"></p>`;
 
@@ -2387,6 +2435,10 @@ function paintStatic() {
       const url = new URL(location.href);
       url.searchParams.set("chainId", networkSelect.value);
       url.searchParams.delete("token");
+      /* The circuit override belongs to mainnet's config alone; carrying it
+         onto another network would advertise a circuit that network's own
+         config does not name. */
+      url.searchParams.delete("circuit");
       location.assign(url);
     });
   }

@@ -1,15 +1,15 @@
-# Paylink browser E2E smoke — the deterministic PR layer of the E2E plan.
+# Pago browser E2E smoke — the deterministic PR layer of the E2E plan.
 #
 # What runs here: Playwright's `smoke` project (e2e/playwright.config.mjs) —
-# six spec areas (homepage/app loading, create interface, invoice rendering,
-# validation & error states, receipt rendering, mobile viewport) driven
-# against the COMMITTED frontend with every external dependency mocked
-# in-process: chain RPC, FX rates, the wallet-registry manifest, all four
-# Worker endpoints and the faucet origin. The suite therefore needs no
-# repository secrets, prints nothing that could contain one, performs no
-# wallet action, signs nothing, and deploys nothing. A catch-all route
-# aborts and records any request beyond that allowlist, and the specs
-# assert the list stays empty.
+# the X Layer spec area (e2e/specs/xlayer.spec.mjs: landing, create form,
+# invoice rendering, routing, honest failure states, mobile viewport),
+# driven against the COMMITTED frontend with every external dependency
+# mocked in-process: chain RPC answered from fixtures encoded with the
+# same frontend/abi.js the browser uses, plus the fixture mock layer. The
+# suite therefore needs no repository secrets, prints nothing that could
+# contain one, performs no wallet action, signs nothing, and deploys
+# nothing. A catch-all route aborts and records any request beyond that
+# allowlist, and the spec asserts the list stays empty.
 #
 # The live-testnet layer is deliberately NOT here: e2e-testnet.yml runs
 # only via workflow_dispatch (a human pressing Run), and the steps that
@@ -58,8 +58,8 @@ jobs:
           node-version: "24"
 
       - name: Install @playwright/test (exact pin, e2e/ owns its manifest)
-        # The repo has no root package.json by convention (workers/ keep
-        # their own); e2e/ is the second scoped manifest. package-lock.json
+        # The repo has no root package.json by convention; e2e/ is the
+        # scoped manifest. package-lock.json
         # is gitignored repo-wide, so this is npm install against an exact
         # version pin (1.65.0) rather than npm ci — no dependency drift
         # beyond what the pin already excludes.

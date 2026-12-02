@@ -1,10 +1,10 @@
 /* Paylink — the verifiable payment receipt (PDF).
  *
  * One-click download: the pay card renders a "Download PDF receipt" button
- * after a successful payment, and app.js turns the receipt model below into
- * a real PDF 1.4 byte stream — no dependencies, no build step, no network,
- * no print dialog. Everything here is pure text → bytes, so the node test
- * suite can assert on the exact output.
+ * after a successful payment, and xlayer.js turns the receipt model below
+ * into a real PDF 1.4 byte stream — no dependencies, no build step, no
+ * network, no print dialog. Everything here is pure text → bytes, so the
+ * node test suite can assert on the exact output.
  *
  * Honesty rules that match the rest of the app:
  *   - the receipt only ever prints facts the caller already has (amounts,

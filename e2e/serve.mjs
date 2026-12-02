@@ -2,7 +2,7 @@
  * server". Dependency-free on purpose: the repo ships no bundler and this
  * must not add one. Serves committed files byte for byte on 127.0.0.1, with
  * no directory listing, no proxying and no egress of its own. Query strings
- * (the page's cache-bust refs, e.g. app.js?v=20261112b) are ignored.
+ * (the page's cache-bust refs, e.g. xlayer.js?v=20261121a) are ignored.
  */
 
 import { createServer } from "node:http";

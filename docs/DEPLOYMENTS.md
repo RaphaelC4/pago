@@ -135,8 +135,8 @@ Scope deliberately **not** taken: the page stays on the current mainnet
 Pago (`0xE0cB4eef…`, which judges Split3 as circuit 1), the demo link
 `pago-261129-demo01` is untouched, and `config.js` is untouched. The
 phrase also covered the Pago that would judge circuit 2
-(`PAGO_CIRCUIT_ID=2`); that leg was **not sent** — it awaits a separate
-instruction.
+(`PAGO_CIRCUIT_ID=2`); that leg was sent later the same day, under the
+same phrase given in full — recorded in the next section.
 
 **Cost: ≈$0.20 actual** — 0.01 BEM ($0.084 at $8.41/BEM) + 0.001307875660393783
 OKB ($0.114 at $86.76/OKB, of which 0.0013 is the tape-out fee, the rest
@@ -173,6 +173,41 @@ The fork rehearsal that predicted this exact sequence (mint → tape-out →
 read-backs, id 2) is `contracts-evm/test/ForkPin.t.sol`
 `_tapeOutAmountAtLeast()`; read-only pre-checks and reads use `cast call`
 against `https://rpc.xlayer.tech`.
+
+---
+
+## Mainnet — circuit-2 Pago deployed (2026-12-02)
+
+The second leg of `deploy to mainnet circuit 2` (given in full as a
+whole message on 2026-12-02): a Pago that judges **AmountAtLeast as
+circuit 2**, deployed on chain 196 by `script/DeployCircuit2.s.sol` —
+one transaction, no mint/buy/swap, because the hardware already existed.
+
+| | |
+|---|---|
+| **Pago (circuit 2)** | `0x5c464E4f392187035B380445663c7C0cdB94D4C9` |
+| Deploy tx | `0xd61973c219c495969e479d03e8613168120652dd5ce4061c3c6ac2a3bc857101` (block 77,408,239, status 1, 3,573,553 gas) |
+| Cost | 0.0000715 OKB ≈ **$0.006** actual (deployer 0.006986 → 0.006915 OKB; nothing bought) |
+| Code size | 15,417 bytes |
+| Pairing | processor `0xDd6BB6fb…c2f4`, `circuitId = 2`, fee 50 bps → `0x7FCe520D…09b62`, USD₮0 + USDG at 6 decimals, unpinned cap 10,000 tokens |
+
+Preflight ran read-only before the transaction existed (shell codehash,
+`circuitInfo(2)` = (10,1,0,16), 112-byte netlist, beacon → implementation
+codehash, both tokens' decimals) and every check passed; after deploy,
+live reads confirmed `circuitId() = 2` and `evaluatorPinned() = true` —
+rule 6's two-leg check passes from the first block, so no link ever runs
+unpinned-capped.
+
+Both verdict sides are proven against this exact circuit by
+`contracts-evm/test/Circuit2Fork.t.sol` (fork of chain 196, real
+processor state, money faked with `deal`): 400 USD₮0 → circuit refuses →
+the default table pays; 500 USD₮0 → circuit accepts → the 50/30/20 rule
+table pays; the link stores the netlist's real identity. 3/3 passing.
+
+Scope **not** taken, same as the tape-out section above: the page stays
+on `0xE0cB4eef…`, `config.js` and the demo link `pago-261129-demo01`
+are untouched, and no payment was sent on this contract (a live payment
+needs the separate `send mainnet demo payment` phrase).
 
 ---
 

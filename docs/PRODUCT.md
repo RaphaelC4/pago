@@ -219,14 +219,31 @@ That returns the one `LinkCreated` in that window, at block 77,147,734.
 
 ## Getting your money home (off-ramp guide)
 
-Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another local currency):
+Pago pays you in USD₮0 or USDG on X Layer. **Pago does not provide an off-ramp** — there is no naira, no bank account and no conversion step anywhere in the product. Turning the stablecoins into cash is a separate action on a third-party platform, with its own account, KYC, fees and risks.
 
-1. **Receive** the payout in your own wallet. Pago never holds your money after `claim`.
-2. **Move it to a platform you trust** that accepts X Layer deposits for your token. Check the deposit network is *X Layer* before sending; a wrong-network send can lose funds. Send a small test amount first.
-3. **Sell for local currency** with that platform's P2P or spot market, and withdraw to your bank account.
-4. **Or keep it as dollars** in your wallet. Stablecoins are a hedge against local-currency swings.
+**One route, checked against the providers' own pages on 2026-12-02: deposit to OKX on X Layer, sell USDT for NGN on OKX P2P, receive a bank transfer.** OKX is the only service found that takes *both* Pago tokens as deposits on X Layer *and* runs a live naira market.
 
-> Pago does not provide a bank off-ramp itself (see [Limits](#limits)). Fees, limits and supported networks vary by platform and change over time, so confirm them there. Not financial advice.
+| Step | What the provider says (read 2026-12-02) |
+|---|---|
+| **Deposit USD₮0** | OKX supports USDT deposits on the **X Layer** network ([OKX help](https://www.okx.com/help/how-to-check-if-tokens-from-a-web3-wallet-are-supported-by-okx)), and USDT0 shows up there as ordinary USDT at the same contract Pago pays, `0x779Ded0c…736` ([OKX USDT0 FAQ](https://www.okx.com/help/usdt0-faq)). OKX charges no deposit fee; you pay only X Layer gas (about $0.002 in the mainnet proofs above). The minimum deposit is shown on the deposit page — below it the deposit is not credited. |
+| **Deposit USDG** | OKX customers can deposit and withdraw USDG on X Layer ([Global Dollar Network, 2025-09-26](https://globaldollar.com/newsroom/global-dollar-network-announces-usdg-now-available-on-xlayer-from-okx)), contract `0x4ae46a50…2dc8`. Convert USDG to USDT inside OKX — OKX advertises zero-fee conversion between USDG, USD and USDT ([OKX Learn](https://www.okx.com/learn/what-is-usdg)) — because the naira P2P market trades USDT. |
+| **Account** | Completed identity verification to deposit; a verified payment method **in your own name** to trade ([deposit help](https://www.okx.com/en-us/help/how-do-i-make-a-deposit-app), [P2P sell FAQ](https://www.okx.com/help/p2p-sell-crypto-faq)). |
+| **Sell for naira** | P2P trading → Sell → NGN → pick an advert → the buyer pays you. OKX charges **0% P2P fee**, so the advert price is your cost ([OKX P2P FAQ](https://www.okx.com/help/p2p-sell-crypto-faq)). |
+| **Bank transfer** | The payment must come from an account in the same name as your OKX account, and you confirm the money is in your own bank before releasing the crypto ([OKX P2P guidelines](https://www.okx.com/help/okx-p2p-general-trading-guidelines)). |
+
+**What the naira market looked like** — counted from OKX's own advert lists by an independent reader: on **2026-11-23**, about 200 adverts buying USDT, a typical sell price of ≈**₦1,445 per USDT** for a ₦100,000 order, a smallest minimum order of **₦1,300**, bank transfer accepted by 94% of them, and a usual payment window of 15 minutes ([reading, 2026-11-23](https://brokeralmanac.com/rates/usdt-to-naira)); the same reading on 2026-10-11 was ≈₦1,362 with the same ₦1,300 minimum ([guide](https://brokeralmanac.com/guides/okx-p2p-nigeria)). Adverts, rates and limits move every day; the gap between the buy and sell price (0.3% in the October reading, 0.7% in November) plus any bank charge is your real cost. OKX may also hold some tokens for a period after purchase — check the status shown on your balance.
+
+**We did not run a live small-amount cash-out.** That needs a KYC-verified OKX account and a bank account in the tester's name; this submission has neither, so every figure above is as published or as counted on the dates given, not as executed by us. Confirm all of it in your own account before sending funds.
+
+**What was checked and is not the route:**
+
+- **Nigerian apps** (Busha, Quidax, Luno, Roqqu) publish no X Layer network for USDT — Tron is the only network all four share ([Daya, read 2026-10-22](https://daya.co/blog/networks-nigerian-crypto-apps-support)) — so using one needs an extra bridge or swap hop off X Layer, with its own fee, delay and wrong-network risk. No such hop was verified here.
+- **KTX** takes USDT and USDG deposits on X Layer ([2026-08-14](https://support.ktx.com/hc/en-001/articles/5576130623134-KTX-Now-Supports-USDT-and-USDG-Deposits-Withdrawals-on-X-Layer-2026-08-14)) but has no naira market.
+- **OKX availability is per-account.** One third-party roundup (2026-10-23) lists Nigeria among OKX's restricted locations, while OKX's NGN pages and the counted adverts above were live through 2026-11-23. If NGN offers do not appear in your verified account, this route is not available to you.
+
+**Or keep the dollars.** USD₮0 and USDG are stablecoins; holding them in your own wallet is a valid outcome, and Pago never touches them after `claim`.
+
+> Pago does not provide, operate or endorse any off-ramp (see [Limits](#limits)). Fees, limits, supported networks and jurisdictional availability change without notice — confirm everything on the platform's own pages and in your own account before sending funds. Not financial advice.
 
 ## How to use
 
@@ -250,7 +267,7 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 
 - **No refunds.** Links are final once claimed.
 - **Stablecoins only:** USD₮0 and USDG on X Layer.
-- **No built-in cash-out.** Pago moves stablecoins between wallets; see the [off-ramp guide](#getting-your-money-home-off-ramp-guide).
+- **No off-ramp.** Pago moves stablecoins between wallets and never touches naira, a bank account or any exchange; cashing out is a third-party step (see the [off-ramp guide](#getting-your-money-home-off-ramp-guide)).
 - **No relay service.** A gasless payment is a free off-chain signature that the payee or any account submits, paying the gas.
 - **Unaudited.** Self-reviewed and heavily tested, but not externally audited.
 
@@ -259,4 +276,4 @@ Pago pays you in USD₮0 or USDG on X Layer. To turn that into naira (or another
 - External audit of the contract and circuit interface
 - More verified circuits (caps, multi-token splits)
 - Merchant embeds so a seller can drop a payment link anywhere
-- A guided off-ramp flow for freelancers
+- More verified cash-out routes as platforms and regulations change (guides only — Pago itself would still not provide an off-ramp)

@@ -127,5 +127,6 @@ For TapeOut 2026: the Pago port to X Layer (`contracts-evm/`), the two circuits 
 | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Build record: measurements, receipts, probes, fork reproductions (§14, §17–§19, §22, §27) |
 | [`docs/DEPLOYMENTS.md`](docs/DEPLOYMENTS.md) | Every deployment, verification and tape-out, with dates and addresses |
 | [`docs/BUG-HISTORY.md`](docs/BUG-HISTORY.md) | The 22 security findings and their fixes |
+| [`docs/AUDIT-PACKAGE.md`](docs/AUDIT-PACKAGE.md) | Scope, evidence and reproduction instructions for a future external auditor — no audit has been performed |
 | [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md) | The mainnet approval phrases and the run discipline |
 | [`docs/FRONTEND-HANDOFF.md`](docs/FRONTEND-HANDOFF.md) | Frontend conventions and the handoff notes |

@@ -273,7 +273,7 @@ Pago pays you in USD₮0 or USDG on X Layer. **Pago does not provide an off-ramp
 
 ## Future work
 
-- External audit of the contract and circuit interface
+- External audit of the contract and circuit interface ([`AUDIT-PACKAGE.md`](AUDIT-PACKAGE.md) is the prepared scope — no audit has been performed)
 - More verified circuits (caps, multi-token splits)
 - Merchant embeds so a seller can drop a payment link anywhere
 - More verified cash-out routes as platforms and regulations change (guides only — Pago itself would still not provide an off-ramp)

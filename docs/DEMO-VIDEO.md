@@ -185,6 +185,13 @@ timeline; captions optional but recommended (judges watch muted).
 
    Paste-ready for any free-text field:
 
+   > The circuit's verdict is verified on X Layer mainnet hardware for all
+   > inputs via on-chain reads. The payout change is demonstrated on testnet
+   > and a mainnet fork; the funded mainnet accept path needs ≥500 USD₮0,
+   > which was beyond a student budget.
+
+   The longer circuit-2 detail block:
+
    > Circuit 2 (AmountAtLeast) is taped out on X Layer mainnet, and a
    > **separate** mainnet Pago deployment uses it:
    > `0x5c464E4f392187035B380445663c7C0cdB94D4C9` (verified source).

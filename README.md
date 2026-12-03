@@ -12,6 +12,16 @@
 
 **Status (2026-12-02):** live on X Layer mainnet, contract verified, circuit 2 taped out. Demo: [video](https://youtu.be/rrMcJJy0RnA) · [circuit-2 demo invoice](https://pago-nu.vercel.app/xlayer.html?chainId=196&circuit=2#pay/pago-261202-c2demo01). The full argument — problem, story, cost, business math, off-ramp, limits — is in [`docs/PRODUCT.md`](docs/PRODUCT.md); how the circuits, the pin check, the gasless path and the frontend work is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md). This README is the map.
 
+## Proven where
+
+| Network | Circuit verdict | Payout actually changes |
+|---|---|---|
+| **X Layer mainnet** | **All inputs, free reads** — every vector of both circuits (Split3: 32,768; AmountAtLeast: 1,024) replays against the taped-out processor through unsigned, free `eth_call`s; a live run matched 32,768 of 32,768 | **Reject path live, accept path not funded** — `pago-261202-c2demo01` refused a real 0.1 USD₮0 claim and the default table paid; the accept side needs ≥500 USD₮0 ≈ $500, which was not spent |
+| **X Layer testnet** | **Yes** — the real netlist bytes through the labelled stand-in, *not hardware* (TapeOut exists only on mainnet) | **Yes** — `pago-261201-212835-a` (500.00, at the threshold → rule table paid) vs `-b` (400.00 → default table paid) on identical `10/6/4` tables |
+| **Mainnet fork** | **Yes** — the fork suites run the recorded references against live chain-196 state | **Yes** — `Circuit2Fork.t.sol` 4/4 and `ForkPin.t.sol` (499 → default, 500 → rule) against real mainnet state |
+
+*Testnet's processor is a labelled stand-in, not hardware; the contract is not externally audited. Full mechanics: [`docs/TECHNICAL.md`](docs/TECHNICAL.md#why-a-circuit).*
+
 ## What Pago does for you
 
 - **Send a link.** One transaction creates an invoice: amount, note, expiry, payout split.

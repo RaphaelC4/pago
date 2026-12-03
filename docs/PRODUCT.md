@@ -251,7 +251,7 @@ Pago pays you in USD₮0 or USDG on X Layer. **Pago does not provide an off-ramp
 
 **Cost:** testnet free; mainnet gas in OKB, except a gasless payer, who needs none.
 
-1. **Open the app:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) (mainnet: append `?chainId=196`). To run locally: `cd frontend && python -m http.server 8321`, then open `http://localhost:8321/pago-onboarding.html` (ES modules need http, not `file://`).
+1. **Open the app:** [pago-nu.vercel.app](https://pago-nu.vercel.app/) — mainnet (196) is the default; append `?chainId=1952` for testnet. To run locally: `cd frontend && python -m http.server 8321`, then open `http://localhost:8321/pago-onboarding.html` (ES modules need http, not `file://`).
 2. **Create a link.** Connect a wallet on the right chain, enter an amount and optional note, press *Create link*, approve. A share card follows: copy field, QR code, WhatsApp / Telegram / email buttons.
 3. **Open the link** in a second browser profile. You see the amount, the 0.5% fee, the expiry and the destination in plain words. One recipient reads **"No split. The full amount, minus the 0.5% fee, goes to <address>."**; a split shows the rule table and **"If the rule check fails at payout time — or the circuit cannot be reached — this default table applies instead, so the link can never freeze."**
 4. **Pay it.** Approve the token if needed and press *Pay*, or go gasless: *Sign payment authorization* (free), then *Submit signed payment* (or *Copy authorization* to any account with OKB). Watch `Open → Paid`.

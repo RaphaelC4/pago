@@ -936,6 +936,31 @@ const siteUrl = (hash = "") => {
   return u.href;
 };
 
+/* The static half of the same rule: the bar's hrefs and the landing's
+   sample-invoice link are written into the HTML without a query, and the
+   brand mark and that note have no click handler to build one — so a
+   testnet or circuit-2 reader following them lands back on the default
+   network (the smoke suite sees it as the unmocked mainnet RPC aborting).
+   Bake the current query into those hrefs once at boot: a link that
+   already names its own network (the circuit-2 demo route) keeps it — its
+   query sits after the .html, so the path check below skips it — hash-only
+   links need nothing, since a fragment navigation never touches the
+   search, and with no query there is nothing to carry. */
+function carryQueryInLinks() {
+  if (!location.search) return;
+  $$("a[href]").forEach((a) => {
+    const href = a.getAttribute("href") || "";
+    const hashAt = href.indexOf("#");
+    const path = hashAt < 0 ? href : href.slice(0, hashAt);
+    /* Same-site documents only: an off-site URL is never rewritten, and a
+       path that does not end in .html points elsewhere or already carries
+       a query of its own. */
+    if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith("//")) return;
+    if (!path.endsWith(".html")) return;
+    a.setAttribute("href", `${path}${location.search}${hashAt < 0 ? "" : href.slice(hashAt)}`);
+  });
+}
+
 function showPanel(name) {
   currentPanel = name;
   $$("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== name; });
@@ -2562,11 +2587,22 @@ async function refreshChainInfo() {
 }
 
 function wireTabs() {
-  $$("[data-tab]").forEach((b) => b.addEventListener("click", () => go(b.dataset.tab)));
+  /* The section links are real anchors, so without this the browser's own
+     navigation races go()'s — and Chromium lets the anchor win, which is
+     how a queryless href dropped the reader back onto the default
+     network. An ordinary left click is go()'s alone; a modified click
+     keeps the browser's default so "open in new tab" still follows the
+     href carryQueryInLinks() rewrote. */
+  $$("[data-tab]").forEach((b) => b.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    go(b.dataset.tab);
+  }));
   $$("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
 }
 
 function boot() {
+  carryQueryInLinks();
   paintStatic();
   paintWallet();
   wireTabs();

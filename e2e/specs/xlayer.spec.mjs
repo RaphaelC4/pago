@@ -99,9 +99,11 @@ test.describe("X Layer / Pago page", () => {
     await expect(page.locator("#walletLabel")).toHaveText("No wallet");
 
     /* The links lead across to the page that owns the panel: this document
-       has no create or ledger panel of its own. */
+       has no create or ledger panel of its own — and the hop must carry
+       the network query, or the site boots on the default mainnet and
+       reaches for an RPC the fixture never answers. */
     await bar.locator('[data-tab="ledger"]').click();
-    await expect(page).toHaveURL(/pago-onboarding\.html#ledger$/);
+    await expect(page).toHaveURL(/pago-onboarding\.html\?chainId=1952#ledger$/);
     await expect(page.locator("#panel-ledger")).toBeVisible();
     expect(errors).toEqual([]);
   });

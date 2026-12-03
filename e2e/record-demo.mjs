@@ -299,7 +299,7 @@ const SEGMENTS = [
   {
     name: "04-pay-testnet",
     async run(page) {
-      await page.goto(`${BASE}/xlayer.html#pay/pago-261125-020108-a`, {
+      await page.goto(`${BASE}/xlayer.html?chainId=1952#pay/pago-261125-020108-a`, {
         waitUntil: "domcontentloaded",
       });
       await prepScroll(page);

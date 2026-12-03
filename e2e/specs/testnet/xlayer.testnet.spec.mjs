@@ -39,7 +39,9 @@ const CLAIMED_LINK = "pago-261201-212835-b";
 
 test.describe("X Layer testnet read-only", () => {
   test("the page's health check answers from the live X Layer RPC", async ({ page }) => {
-    await page.goto("/xlayer.html");
+    /* Every goto pins ?chainId=1952: mainnet is the app's default network
+       since commit 8f09c00, and this file asserts testnet state only. */
+    await page.goto("/xlayer.html?chainId=1952");
 
     /* The landing lives on the site now: a bare visit follows route()'s
        redirect across. The site opens behind a splash that swallows
@@ -57,14 +59,14 @@ test.describe("X Layer testnet read-only", () => {
     /* The old #heroChainNote slot is gone with the redesign. Where the
        page names the token it must name it as MOCK, so ask the create
        form — the same live config the health check just read. */
-    await page.goto("/xlayer.html#create");
+    await page.goto("/xlayer.html?chainId=1952#create");
     await page.evaluate(() => document.getElementById("splash")?.click());
     await expect(page.locator("#tokenBadge")).toHaveText("MOCK", { timeout: 60_000 });
     await expect(page.locator("#tokenLabel")).toHaveText("pUSD (MOCK)");
   });
 
   test("a creator's ledger renders from live contract state", async ({ page }) => {
-    await page.goto("/xlayer.html");
+    await page.goto("/xlayer.html?chainId=1952");
     await expect(page).toHaveURL(/pago-onboarding\.html/);
     await page.evaluate(() => document.getElementById("splash")?.click());
     /* The site's tabs are header links carrying data-tab, not the old
@@ -95,7 +97,7 @@ test.describe("X Layer testnet read-only", () => {
   });
 
   test("a real claimed invoice renders its payout from live state", async ({ page }) => {
-    await page.goto(`/xlayer.html#pay/${encodeURIComponent(CLAIMED_LINK)}`);
+    await page.goto(`/xlayer.html?chainId=1952#pay/${encodeURIComponent(CLAIMED_LINK)}`);
 
     /* A settled invoice renders the same card as an open one: the payee
        row, the status pill reading the contract's word for the state, the
@@ -135,7 +137,7 @@ test.describe("X Layer testnet read-only", () => {
        and the claim paid the rule seats — 248.750000 to the payee, not the
        whole pool. The result must say "rule table" and print the seat the
        chain actually paid. */
-    await page.goto(`/xlayer.html#pay/pago-261201-212835-a`);
+    await page.goto(`/xlayer.html?chainId=1952#pay/pago-261201-212835-a`);
 
     /* Same design as above: the card keeps its status pill and its rows —
        only the figures under them come from the claim's events, and they
@@ -154,7 +156,7 @@ test.describe("X Layer testnet read-only", () => {
   });
 
   test("an unknown id says so instead of inventing an invoice", async ({ page }) => {
-    await page.goto("/xlayer.html#pay/pago-this-id-never-existed");
+    await page.goto("/xlayer.html?chainId=1952#pay/pago-this-id-never-existed");
     await expect(page.locator("#payCard .empty-line")).toContainText("No link with the id", {
       timeout: 60_000,
     });

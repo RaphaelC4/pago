@@ -21,8 +21,15 @@ import { installXLayerMocks, xlPayUrl, makeXlNosplitLink, PAYEE } from "../fixtu
 /* installMocks() first (it owns the catch-all), then the X Layer route —
  * Playwright matches the most recently registered route first, so the RPC
  * is answered by the fixture rather than aborted as off-allowlist.
- * `links` swaps the served set for a spec that needs its own invoice. */
-async function openPago(page, path = "/xlayer.html", links) {
+ * `links` swaps the served set for a spec that needs its own invoice.
+ *
+ * The default path pins ?chainId=1952: mainnet became the public default
+ * (commit 8f09c00), but this suite is testnet-shaped throughout — MOCK
+ * tokens, "X Layer testnet" copy — and the fixture only answers the
+ * testnet RPC host, so an unqualified visit would reach for the unmocked
+ * mainnet endpoint and fail every test. siteUrl() carries the query across
+ * the redirect, so the pin survives to the site document. */
+async function openPago(page, path = "/xlayer.html?chainId=1952", links) {
   const scenario = makeScenario();
   const { errors } = await installMocks(page, scenario);
   const xl = await installXLayerMocks(page, links);

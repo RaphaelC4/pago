@@ -293,6 +293,9 @@ export async function installXLayerMocks(page, links = makeXlLinks()) {
   return { log, links };
 }
 
-/** Convenience: the read-only path a spec asserts against. */
-export const xlPayUrl = (id) => `/xlayer.html#pay/${encodeURIComponent(id)}`;
+/** Convenience: the read-only path a spec asserts against. Pinned to the
+ *  testnet chain id for the same reason as openPago()'s default: mainnet is
+ *  the app's default network now, and the fixture only answers the testnet
+ *  RPC host the query selects. */
+export const xlPayUrl = (id) => `/xlayer.html?chainId=1952#pay/${encodeURIComponent(id)}`;
 export { callData };

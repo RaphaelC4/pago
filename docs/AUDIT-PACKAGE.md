@@ -63,7 +63,7 @@ Caveat an auditor should know: the fork suites read live chain state and can fai
 
 - **Not audited.** No external reviewer has seen this code.
 - **No upgrade path.** Deliberate; a third bug means fix, redeploy (≈$0.006), repoint — the response executed twice already.
-- **Zero external users, unaudited contracts, fee by design not by market** — stated plainly in [`PRODUCT.md`](PRODUCT.md#business-reality-and-demand); operating limit: start small.
+- **One external transaction and no organic demand, unaudited contracts, fee by design not by market** — stated plainly in [`PRODUCT.md`](PRODUCT.md#business-reality-and-demand); operating limit: start small.
 - The circuit *interface* is novel (TapeOut eval-on-chain); reviewers experienced with ERC-20 escrows should budget extra time for `_eval` and the pin semantics.
 
 ## For a prospective auditor

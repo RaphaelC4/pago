@@ -190,6 +190,20 @@ timeline; captions optional but recommended (judges watch muted).
    > and a mainnet fork; the funded mainnet accept path needs ≥500 USD₮0,
    > which was beyond a student budget.
 
+   First external transaction (2026-12-03), for any user-value field:
+
+   > Invoice `pago-261203-131956-va` ("Design Reconstruction Payment", 0.1
+   > USD₮0) was created by a freelancer (Amara O.) and paid by her client
+   > (Chidi Kelechi) on X Layer mainnet — created → paid → claimed in under
+   > five minutes, the claim 12 seconds after payment, all read back from
+   > chain: https://pago-nu.vercel.app/xlayer.html#pay/pago-261203-131956-va
+   > Receiver's feedback: "I got the receipt immediately after the payment.
+   > It was clear and it showed the amount and the transaction reference… I
+   > would [use it again]. The receipt gave me proof to send to my customer."
+   > Requested next: a direct off-ramp inside the app — today the app links
+   > third-party routes only (Pago does not provide an off-ramp). One
+   > recruited transaction: user value, not demand.
+
    The longer circuit-2 detail block:
 
    > Circuit 2 (AmountAtLeast) is taped out on X Layer mainnet, and a

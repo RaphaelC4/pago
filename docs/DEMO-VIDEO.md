@@ -183,7 +183,9 @@ timeline; captions optional but recommended (judges watch muted).
    and `2` (the video now shows both — the Dec 2 mainnet claim ran on
    circuit 2), video attached — before **Dec 7 2026 23:59 UTC**.
 
-   Paste-ready for any free-text field:
+   Paste-ready for any free-text field. Participant names below are
+   initials — restore real names only with their consent — and chat
+   quotes are marked as quoted from a private chat:
 
    > The circuit's verdict is verified on X Layer mainnet hardware for all
    > inputs via on-chain reads. The payout change is demonstrated on testnet
@@ -193,33 +195,35 @@ timeline; captions optional but recommended (judges watch muted).
    First external transaction (2026-12-03), for any user-value field:
 
    > Invoice `pago-261203-131956-va` ("Design Reconstruction Payment", 0.1
-   > USD₮0) was created by a freelancer (Amara O.) and paid by her client
-   > (Chidi Kelechi) on X Layer mainnet — created → paid → claimed in under
+   > USD₮0) was created by a freelancer (A.) and paid by her client
+   > (C.) on X Layer mainnet — created → paid → claimed in under
    > five minutes, the claim 12 seconds after payment, all read back from
    > chain: https://pago-nu.vercel.app/xlayer.html#pay/pago-261203-131956-va
-   > Receiver's feedback: "I got the receipt immediately after the payment.
+   > Receiver's feedback (quoted from a private chat): "I got the receipt immediately after the payment.
    > It was clear and it showed the amount and the transaction reference… I
    > would [use it again]. The receipt gave me proof to send to my customer."
    > Requested next: a direct off-ramp inside the app — today the app links
    > third-party routes only (Pago does not provide an off-ramp). The
-   > author onboarded no payer — every payer arrived because another user
-   > put Pago in front of them.
+   > author onboarded no payer: this payer was put in front of Pago by
+   > the creator, and both invoices are 0.1 USD₮0 tests in one personal
+   > network.
 
    First user-to-user referral (same day), for any demand/GTM field:
 
-   > The first payer then referred a friend of his own accord — the author
-   > was not in the loop: no link sent, no recruitment — and that friend
-   > received invoice `pago-261203-164234-nj` ("Payment for the Mr.Ben
+   > The first payer then referred a friend — the author was not in the
+   > loop: no link, no message — and that friend's own invoice
+   > `pago-261203-164234-nj` ("Payment for the Mr.Ben
    > Design", 0.1 USD₮0) on X Layer mainnet, paid → claimed 12 seconds
    > apart, read back from chain:
    > https://pago-nu.vercel.app/xlayer.html#pay/pago-261203-164234-nj
-   > Referrer in his own words: "Amara refer me before… I wan refer you
-   > make you test Pago." Referred payer's feedback: "the transfer dey so
+   > Referrer, quoted from a private chat (name initialled): "[A.] refer
+   > me before… I wan refer you make you test Pago." Referred payer's
+   > feedback, same chat: "the transfer dey so
    > fast, the receipt show wella… i go use am again"; he noticed the 0.5%
    > fee and paid it anyway; he asked for Bitcoin and Ethereum support
    > (feedback only — Pago is one chain with two stablecoins by design).
-   > Both external transactions were demanded by their users; what is not
-   > claimed is stranger discovery or scale.
+   > Two external users tested it, unprompted by the author in the second
+   > case; what is not claimed is stranger discovery or scale.
 
    The longer circuit-2 detail block:
 

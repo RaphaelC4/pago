@@ -51,7 +51,7 @@
 |---|---|
 | **Problem & user** | [`docs/PRODUCT.md`](docs/PRODUCT.md#the-problem) — the routes people actually hit, grounded in six dated public posts; who Pago is for; [Ada's story](docs/PRODUCT.md#the-story-who-pago-is-for) with the same flow settled on mainnet |
 | **Solution** | [`docs/PRODUCT.md`](docs/PRODUCT.md#the-solution) — create → pay → payout, 0.5% flat, [why not the alternatives](docs/PRODUCT.md#the-solution), and a [head-to-head against crypto payment-link tools](docs/PRODUCT.md#head-to-head-crypto-payment-links) |
-| **Unit economics** | [`docs/PRODUCT.md`](docs/PRODUCT.md#cost-and-market-context) — cost to receive $400 vs PayPal/Wise/wire; fee-vs-volume table; [demand evidence](docs/PRODUCT.md#business-reality-and-demand) (two external transactions, both arrived by referral, nobody onboarded by the author — stated plainly) |
+| **Unit economics** | [`docs/PRODUCT.md`](docs/PRODUCT.md#cost-and-market-context) — cost to receive $400 vs PayPal/Wise/wire; fee-vs-volume table; [demand evidence](docs/PRODUCT.md#business-reality-and-demand) (two external users tested it, unprompted by the author in the second case — stated plainly) |
 | **TapeOut / hardware** | [`docs/TECHNICAL.md`](docs/TECHNICAL.md#why-a-circuit) — netlists, exhaustive verification, mainnet tape-out receipts (`docs/tier2-mainnet-*.json`), costs ([`docs/RESEARCH.md`](docs/RESEARCH.md) §14, §19) |
 | **X Layer integration** | [`docs/TECHNICAL.md`](docs/TECHNICAL.md#payer-paths-and-gasless-payments) — EIP-3009 gasless path on USD₮0/USDG with its mainnet receipts, contract + addresses below |
 | **Working product** | [pago-nu.vercel.app](https://pago-nu.vercel.app/) — create, share, pay, claim, cancel, ledger, prove; [how to use it step by step](docs/PRODUCT.md#how-to-use) |

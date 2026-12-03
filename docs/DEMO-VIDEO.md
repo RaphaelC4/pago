@@ -188,9 +188,12 @@ timeline; captions optional but recommended (judges watch muted).
    quotes are marked as quoted from a private chat:
 
    > The circuit's verdict is verified on X Layer mainnet hardware for all
-   > inputs via on-chain reads. The payout change is demonstrated on testnet
-   > and a mainnet fork; the funded mainnet accept path needs ≥500 USD₮0,
-   > which was beyond a student budget.
+   > inputs via on-chain reads. The Split3 payout change is demonstrated
+   > with real mainnet funds — `pago-261203-splitdemo01`'s rule table paid
+   > two different wallets (`usedRuleSplit=true`) — alongside the testnet
+   > and fork cases. AmountAtLeast's funded accept path needs ≥500 USD₮0,
+   > which was beyond a student budget (its reject path ran with real
+   > funds).
 
    First external transaction (2026-12-03), for any user-value field:
 

@@ -268,6 +268,59 @@ mainnet state) and the testnet pair `pago-261201-212835-a`/`-b`.
 
 ---
 
+## Mainnet — Split3 rule pays two wallets (2026-12-03)
+
+The authorised `send mainnet demo payment` (given in full as a whole
+message on 2026-12-03) ran one end-to-end payment on the **public app's
+mainnet Pago** (`0xE0cB4eef…`, circuit 1) with tables that share no
+address — closing the one gap `pago-261129-demo01` left open: a mainnet
+claim whose verdict selects a rule table that pays **two different
+wallets** with real money.
+
+| | |
+|---|---|
+| Link | `pago-261203-splitdemo01`, key `0xe493dcc92e5a798c4902b8f81e2b108efdad054c0257d9ed98abf6053facfcd2` |
+| Amount | 100,000 base units = **0.1 USD₮0** — Split3 judges only the shares, so the amount does not affect the verdict |
+| Default table | `20/0/0` → fee wallet `0x7FCe520D…09b62` alone (100%) |
+| Rule table | `10/10/0` → deployer `0x3f1004AA…2FC4` 50%, payer `0x6256B90E…39ec7b` 50%, `0x0` 0% — shares no address with the default table |
+| Creator / payer | deployer `0x3f1004AA…2FC4` / payer `0x6256B90E…39ec7b` (the payer's 100,000 USD₮0 was advanced by the fee wallet, as in the circuit-2 demo) |
+
+Five transactions, each simulated before broadcast, all status 1
+(created 17:29:25, paid 17:30:46, claimed 17:31:26 UTC):
+
+| # | What | Tx |
+|---|---|---|
+| 1 | fee wallet → payer 100,000 USD₮0 (the advance) | [`0x129061be…2fce4`](https://www.oklink.com/xlayer/tx/0x129061beb1a60e0aaf0289ad354576c44d1758452e6f5e66fd8e4908f7b2fce4) |
+| 2 | deployer `createLink` — both tables fixed, netlist hash read from the processor | [`0x9e0426f9…5dc9d`](https://www.oklink.com/xlayer/tx/0x9e0426f9a83321ea76d918cb30470e50a35844a0d719bb23c3eb154072b5dc9d) |
+| 3 | payer `approve(pago, 100000)` | [`0x8d469932…640c9`](https://www.oklink.com/xlayer/tx/0x8d469932f2f57a266235394b0a379bbbc74c03c23357f060c242e931940640c9) |
+| 4 | payer `pay(id, 100000, termsHash)` — `termsHash` read after create, before pay | [`0xbb8d6468…98675`](https://www.oklink.com/xlayer/tx/0xbb8d64688b6348ba43c3657d814fa460e4f678b4421c916010a6695999898675) |
+| 5 | deployer `claim(id)` → `LinkClaimed(key, 99500, 500, true)` | [`0xf4b4d0b2…8d31`](https://www.oklink.com/xlayer/tx/0xf4b4d0b2330c4dc709cfd938529bb0b3ca3b7faa645d1b06764a6998ec7d8d31) |
+
+Read back from the chain after the claim:
+
+- `LinkClaimed(…, 99500, 500, true)` — Split3 accepted the rule table,
+  `usedRuleSplit=true`;
+- the claim's transfer log holds **three** USD₮0 transfers to **three
+  different wallets**: 49,750 → deployer, 49,750 → payer (the rule
+  table's two seats) and 500 → the fee wallet (the fee). The default
+  table's payout seat received nothing — the log names the table the
+  verdict picked;
+- balances after: deployer 15,471 → 65,221, payer 0 → 49,750, fee
+  wallet 101,500 → 2,000 (−100,000 advance +500 fee); escrow 0, link
+  status = claimed; the three balances plus escrow sum to exactly the
+  pre-run total;
+- `getLink` returns both tables exactly as created and netlist hash
+  `0xa593ea65…343f` — the processor's real Split3 netlist, the same
+  identity the fork suite asserts.
+
+Cost: 1,315,402 gas across the five transactions at 0.02 gwei ≈
+0.0000263 OKB ≈ **$0.0023** actual — inside the $0.01 quoted in dollars
+before anything was sent; nothing bought, no token swapped. The 0.1
+USD₮0 is the demo's own money, redistributed across the author's
+wallets (the 0.0005 USD₮0 fee returned to the fee wallet that paid it).
+
+---
+
 ## Related records
 
 - [`docs/BUG-HISTORY.md`](BUG-HISTORY.md): the two bugs found after launch, with failing test output and selectors

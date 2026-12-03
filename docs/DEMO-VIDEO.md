@@ -201,8 +201,25 @@ timeline; captions optional but recommended (judges watch muted).
    > It was clear and it showed the amount and the transaction reference… I
    > would [use it again]. The receipt gave me proof to send to my customer."
    > Requested next: a direct off-ramp inside the app — today the app links
-   > third-party routes only (Pago does not provide an off-ramp). One
-   > recruited transaction: user value, not demand.
+   > third-party routes only (Pago does not provide an off-ramp). The
+   > author onboarded no payer — every payer arrived because another user
+   > put Pago in front of them.
+
+   First user-to-user referral (same day), for any demand/GTM field:
+
+   > The first payer then referred a friend of his own accord — the author
+   > was not in the loop: no link sent, no recruitment — and that friend
+   > received invoice `pago-261203-164234-nj` ("Payment for the Mr.Ben
+   > Design", 0.1 USD₮0) on X Layer mainnet, paid → claimed 12 seconds
+   > apart, read back from chain:
+   > https://pago-nu.vercel.app/xlayer.html#pay/pago-261203-164234-nj
+   > Referrer in his own words: "Amara refer me before… I wan refer you
+   > make you test Pago." Referred payer's feedback: "the transfer dey so
+   > fast, the receipt show wella… i go use am again"; he noticed the 0.5%
+   > fee and paid it anyway; he asked for Bitcoin and Ethereum support
+   > (feedback only — Pago is one chain with two stablecoins by design).
+   > Both external transactions were demanded by their users; what is not
+   > claimed is stranger discovery or scale.
 
    The longer circuit-2 detail block:
 
